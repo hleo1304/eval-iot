@@ -1,0 +1,16 @@
+-- ============================================================================
+-- Eval-IoT — Phase 1 : Schéma relationnel PostgreSQL (9 tables en 3FN)
+-- Exécution automatique par Docker (/docker-entrypoint-initdb.d) et sur Neon.
+-- ============================================================================
+-- Ordre de création à implémenter (voir PLAN_ACTION.md, section 3.1) :
+--   1. modele                (PK SERIAL, UNIQUE(nom_modele, version), CHECK tarifs >= 0)
+--   2. benchmark             (PK SERIAL, UNIQUE NULLS NOT DISTINCT(nom, version))
+--   3. scenario              (PK SERIAL, UNIQUE(nom, version), CHECK difficulte)
+--   4. benchmark_scenario    (Table N:N, PK composite (id_benchmark, id_scenario))
+--   5. vulnerabilite         (PK SERIAL, catalogue générique, CHECK severite)
+--   6. occurrence_attendue   (PK SERIAL, FK id_scenario & id_vuln, emplacement_libelle)
+--   7. execution             (PK SERIAL, FK id_modele & id_scenario, tarifs historiques NUMERIC(10,4))
+--   8. detection             (PK SERIAL, FK id_execution, FK nullable id_occurrence -> FP si NULL)
+--   9. preuve                (PK SERIAL, FK id_detection, CHECK statut_validation)
+--   + Index sur les clés étrangères principales.
+-- ============================================================================

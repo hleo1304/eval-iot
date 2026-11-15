@@ -1,0 +1,12 @@
+-- ============================================================================
+-- Eval-IoT — Phase 1 : Jeu de données de test initial (Seed)
+-- ============================================================================
+-- À implémenter (voir PLAN_ACTION.md, section 3.4) :
+--   - Modèles (API avec tarifs non nuls + modèle local à 0.0000)
+--   - Benchmark et Scénarios (ex. "Maison intelligente" Routeur + Caméra,
+--     plus un scénario de contrôle sans faille attendue pour tester Rappel = NULL)
+--   - Exécutions couvrant : doublons d'alertes sur une même occurrence,
+--     faux positifs, exécution échouée, preuves acceptées/rejetées/non_verifiees
+--   - Bloc de test validant le rejet du trigger trg_check_detection_scenario
+-- Note : Ne jamais mettre de données confidentielles client ici.
+-- ============================================================================

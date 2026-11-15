@@ -1,0 +1,14 @@
+-- ============================================================================
+-- Eval-IoT — Phase 1 : Triggers PL/pgSQL d'intégrité métier
+-- ============================================================================
+-- À implémenter (voir PLAN_ACTION.md, section 3.2) :
+--   - Fonction : fn_check_detection_scenario() RETURNS TRIGGER (LANGUAGE plpgsql)
+--   - Trigger  : trg_check_detection_scenario
+--                BEFORE INSERT OR UPDATE OF id_execution, id_occurrence ON detection
+--                FOR EACH ROW
+--   - Rôle     : Résoudre le « piège en diamant » entre SCENARIO, EXECUTION,
+--                OCCURRENCE_ATTENDUE et DETECTION.
+--                Si NEW.id_occurrence IS NOT NULL, vérifier que
+--                execution.id_scenario = occurrence_attendue.id_scenario,
+--                sinon lever une exception explicite (ERRCODE = '23514').
+-- ============================================================================

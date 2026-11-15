@@ -1,0 +1,16 @@
+-- ============================================================================
+-- Eval-IoT — Phase 1 : Vues SQL analytiques & KPI (RG-04, RG-05, RG-06, RG-08)
+-- ============================================================================
+-- Vues à implémenter (voir PLAN_ACTION.md, section 3.3) :
+--   1. v_detection_details
+--      - Qualification VP (id_occurrence IS NOT NULL) / FP (id_occurrence IS NULL)
+--      - Booléen est_confirmee (RG-08 : >= 1 preuve au statut 'acceptee')
+--   2. v_kpi_execution
+--      - Durée d'exécution et coût financier historique dynamique (RG-05)
+--      - VP sans doublons via COUNT(DISTINCT id_occurrence), FP, FN
+--      - Précision, Rappel, Score F1 (NULL si dénominateur = 0 ou statut != 'terminee')
+--      - Volume et pourcentage de détections confirmées (RG-08)
+--   3. v_kpi_benchmark_modele
+--      - Agrégation par micro-moyenne sur les exécutions 'terminee' (SUM(VP), SUM(FP), SUM(FN))
+--      - Précision globale, Rappel global, F1 global, coût total et taux de confirmation
+-- ============================================================================

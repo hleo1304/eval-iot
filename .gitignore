@@ -1,0 +1,27 @@
+# Confidentialité client : ne JAMAIS commiter les fichiers CSV
+*.csv
+*.CSV
+
+# Secrets et variables d'environnement
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Environnements virtuels Python
+.venv/
+venv/
+env/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Données locales Docker
+postgres_data/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
