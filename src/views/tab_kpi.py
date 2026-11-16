@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as _html
 from pathlib import Path
 from typing import Any
 
@@ -42,9 +43,9 @@ from src.ui.theme import (
 FIGURES_DIR = Path(__file__).resolve().parent.parent.parent / "figures"
 
 
-def _fmt_pct(val: Any) -> str:
+def _fmt_pct(val: Any, empty: str = "—") -> str:
     if val is None or pd.isna(val):
-        return "—"
+        return empty
     return f"{float(val) * 100:.1f}%"
 
 
@@ -143,13 +144,17 @@ def _render_selectable_model_chart(
             st.rerun()
 
 
-def _has_focused_cost_data(df_tariffs: pd.DataFrame, focus_set: set[int] | None) -> bool:
-    """Vérifie si au moins un modèle sélectionné en Focus possède des coûts API non nuls."""
-    if df_tariffs.empty:
+def _has_focused_cost_data(
+    df_tariffs: pd.DataFrame,
+    focus_set: set[int] | None,
+    mode_utilisation: str = "Tous",
+) -> bool:
+    """Vérifie si au moins un modèle dans le périmètre / Focus possède des coûts API non nuls."""
+    if mode_utilisation == "local" or df_tariffs.empty:
         return False
-    if not focus_set:
-        return True
-    sub = df_tariffs[df_tariffs["id_modele"].isin(focus_set)].copy()
+    sub = df_tariffs[df_tariffs["mode_utilisation"] == "API"].copy() if "mode_utilisation" in df_tariffs.columns else df_tariffs.copy()
+    if focus_set:
+        sub = sub[sub["id_modele"].isin(focus_set)]
     if sub.empty:
         return False
     total = 0.0
@@ -159,9 +164,13 @@ def _has_focused_cost_data(df_tariffs: pd.DataFrame, focus_set: set[int] | None)
     return total > 0.0
 
 
-def _has_focused_tariff_history(df_tariffs: pd.DataFrame, focus_set: set[int] | None) -> bool:
-    """Vérifie si au moins un modèle sélectionné en Focus possède un historique tarifaire API non nul."""
-    if df_tariffs.empty:
+def _has_focused_tariff_history(
+    df_tariffs: pd.DataFrame,
+    focus_set: set[int] | None,
+    mode_utilisation: str = "Tous",
+) -> bool:
+    """Vérifie si au moins un modèle dans le périmètre / Focus possède un historique tarifaire API non nul."""
+    if mode_utilisation == "local" or df_tariffs.empty:
         return False
     api_only = df_tariffs[df_tariffs["mode_utilisation"] == "API"].copy()
     if api_only.empty:
@@ -309,37 +318,54 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
 
     ranks_map, total_ranked = _compute_model_ranks(df_bench_all)
 
+    nb_term = int(summary.get("nb_terminees") or 0)
+    nb_fail = int(summary.get("nb_echouees") or 0)
+    nb_run = int(summary.get("nb_en_cours") or 0)
+    focus_has_zero_exec = bool(focus_set) and (nb_term + nb_fail + nb_run == 0)
+
     # Construction de la bannière de fiches modèles (Focus comparatif) et du badge de classement
     rank_badge_str = "Micro-moyenne"
     if focus_set:
         focus_rows = df_bench_all[df_bench_all["id_modele"].isin(focus_set)]
         focus_cards: list[dict[str, str]] = []
-        rank_tokens: list[str] = []
         for _, f_row in focus_rows.iterrows():
             mid = int(f_row["id_modele"])
             lbl = f"{f_row['nom_modele']} {f_row['modele_version']}"
             rk = ranks_map.get(mid)
             rk_str = f"#{rk} / {total_ranked}" if rk is not None else f"N/C / {total_ranked}"
-            rank_tokens.append(rk_str)
             focus_cards.append(
                 {
                     "label": lbl,
                     "editeur": str(f_row["editeur"]),
                     "rank": rk_str,
-                    "f1": _fmt_pct(f_row.get("f1_global")),
+                    "f1": _fmt_pct(f_row.get("f1_global"), empty="N/A"),
                 }
             )
-        render_focus_model_banner(focus_cards)
+        fb_col1, fb_col2 = st.columns([0.82, 0.18], vertical_alignment="center")
+        with fb_col1:
+            render_focus_model_banner(focus_cards)
+        with fb_col2:
+            if st.button("× Réinitialiser le focus", key="reset_focus_banner_btn", width="stretch"):
+                st.session_state["_reset_focus_only"] = True
+                st.rerun()
+
         if len(focus_cards) == 1:
             rank_badge_str = f"Rang {focus_cards[0]['rank']} · {focus_cards[0]['label']}"
         else:
-            rank_badge_str = f"Focus ({len(focus_cards)} modèles) · " + ", ".join(rank_tokens[:3])
+            rank_badge_str = f"Focus ({len(focus_set)} modèles)"
+
+        if focus_has_zero_exec:
+            focus_names = ", ".join(f"<b>{_html.escape(c['label'])}</b>" for c in focus_cards) or "la sélection active"
+            st.markdown(
+                f"""
+                <div class="aa-chart-note" style="margin-top:0.55rem;border-left:3px solid #18181B;background-color:#F8FAFC;">
+                    Aucune exécution n'est enregistrée pour {focus_names} dans le périmètre actuel.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     # 1. Bandeau de 5 cartes KPI synthétiques (RG-05, RG-06, RG-08)
-    nb_term = int(summary.get("nb_terminees") or 0)
-    nb_fail = int(summary.get("nb_echouees") or 0)
-    nb_run = int(summary.get("nb_en_cours") or 0)
-
     cout_term = float(summary.get("cout_terminees_usd") or 0.0)
     cout_fail = float(summary.get("cout_echouees_usd") or 0.0)
     cout_all = float(summary.get("cout_avec_echecs_usd") or 0.0)
@@ -353,7 +379,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     )
 
     taux_conf = summary.get("taux_confirmation_pct")
-    taux_conf_str = f"{float(taux_conf):.1f}%" if taux_conf is not None and pd.notna(taux_conf) else "—"
+    taux_conf_str = f"{float(taux_conf):.1f}%" if taux_conf is not None and pd.notna(taux_conf) else "N/A"
     total_det = int(summary.get("total_detections") or 0)
     total_conf = int(summary.get("total_confirmees") or 0)
 
@@ -361,7 +387,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     with c1:
         render_kpi_card(
             "Score F1 (Focus)" if focus_set else "Score F1 global",
-            _fmt_pct(summary.get("f1_global")),
+            _fmt_pct(summary.get("f1_global"), empty="N/A"),
             subtitle=f"{nb_term} terminée(s) · {nb_run} en cours",
             badge=rank_badge_str,
             badge_tone="purple",
@@ -369,7 +395,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     with c2:
         render_kpi_card(
             "Précision",
-            _fmt_pct(summary.get("precision_globale")),
+            _fmt_pct(summary.get("precision_globale"), empty="N/A"),
             subtitle=f"VP={int(summary.get('total_vp') or 0)} · FP={int(summary.get('total_fp') or 0)}",
             badge="VP / (VP + FP)",
             badge_tone="mint",
@@ -378,7 +404,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         rappel_val = summary.get("rappel_global")
         render_kpi_card(
             "Rappel",
-            _fmt_pct(rappel_val) if rappel_val is not None and pd.notna(rappel_val) else "N/A",
+            _fmt_pct(rappel_val, empty="N/A") if rappel_val is not None and pd.notna(rappel_val) else "N/A",
             subtitle=f"FN={int(summary.get('total_fn') or 0)}",
             badge="VP / (VP + FN)",
             badge_tone="neutral",
@@ -401,24 +427,25 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         )
 
     # 2. Bandeau supérieur de 3 cartes graphiques côte à côte (clic direct sur une barre -> Focus)
-    render_section_title("Synthèse visuelle comparative — Score F1, Latence & Coût", icon="bar_chart")
-    fig_top_f1 = build_top_f1_bar_chart(df_bench_all, focus_model_ids=focus_set)
-    fig_top_lat = build_top_latency_bar_chart(df_bench_all, focus_model_ids=focus_set)
-    fig_top_cost = build_top_cost_bar_chart(
-        df_bench_all,
-        include_failed_cost=include_failed_cost,
-        focus_model_ids=focus_set,
-    )
-    top_c1, top_c2, top_c3 = st.columns(3)
-    with top_c1:
-        _render_selectable_model_chart(fig_top_f1, "top_f1_chart", PLOTLY_CONFIG)
-    with top_c2:
-        _render_selectable_model_chart(fig_top_lat, "top_lat_chart", PLOTLY_CONFIG)
-    with top_c3:
-        _render_selectable_model_chart(fig_top_cost, "top_cost_chart", PLOTLY_CONFIG)
+    if not focus_has_zero_exec:
+        render_section_title("Synthèse visuelle comparative : Score F1, Latence & Coût", icon="bar_chart")
+        fig_top_f1 = build_top_f1_bar_chart(df_bench_all, focus_model_ids=focus_set)
+        fig_top_lat = build_top_latency_bar_chart(df_bench_all, focus_model_ids=focus_set)
+        fig_top_cost = build_top_cost_bar_chart(
+            df_bench_all,
+            include_failed_cost=include_failed_cost,
+            focus_model_ids=focus_set,
+        )
+        top_c1, top_c2, top_c3 = st.columns(3)
+        with top_c1:
+            _render_selectable_model_chart(fig_top_f1, "top_f1_chart", PLOTLY_CONFIG)
+        with top_c2:
+            _render_selectable_model_chart(fig_top_lat, "top_lat_chart", PLOTLY_CONFIG)
+        with top_c3:
+            _render_selectable_model_chart(fig_top_cost, "top_cost_chart", PLOTLY_CONFIG)
 
-    # 3. Leaderboard comparatif compact en un seul bloc (sans scrollbar horizontale, valeurs manquantes -> "—")
-    render_section_title(f"Leaderboard comparatif des modèles — {benchmark_label}", icon="shield")
+    # 3. Leaderboard comparatif compact en un seul bloc
+    render_section_title(f"Leaderboard comparatif des modèles : {benchmark_label}", icon="shield")
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     lb_rows: list[dict[str, Any]] = []
     lb_focus_flags: list[bool] = []
@@ -481,103 +508,105 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         },
     )
 
-    # 4. Analyses détaillées : Frontière de Pareto, Précision/Rappel/F1, Heatmap Scénarios & Latence
-    render_section_title("Analyses détaillées & Frontière de Pareto", icon="sliders")
-    df_matrix_all = fetch_scenario_matrix_kpis(
-        id_benchmark=id_benchmark,
-        id_modeles=None,
-        mode_utilisation=mode_utilisation,
-        difficultes=difficultes,
-        id_scenarios=id_scenarios,
-        include_zero_exec=include_zero_exec,
-    )
-    df_rg08_all = fetch_detection_rg08_breakdown(
-        id_benchmark=id_benchmark,
-        id_modeles=None,
-        mode_utilisation=mode_utilisation,
-        difficultes=difficultes,
-        id_scenarios=id_scenarios,
-    )
-    df_tariffs_all = fetch_tariff_history_series(id_modeles=None)
-
-    opt_col1, _ = st.columns([1, 3])
-    with opt_col1:
-        log_x = st.toggle("Échelle logarithmique (Coût X)", value=True)
-
-    fig_pareto = build_pareto_f1_cost_chart(
-        df_bench_all,
-        include_failed_cost=include_failed_cost,
-        log_x=log_x,
-        focus_model_ids=focus_set,
-    )
-    fig_prf1 = build_prf1_grouped_chart(df_bench_all, focus_model_ids=focus_set)
-    fig_heatmap = build_scenario_heatmap_chart(df_matrix_all, focus_model_ids=focus_set)
-    fig_latency = build_f1_vs_latency_chart(df_bench_all, focus_model_ids=focus_set)
-    fig_rg08 = build_rg08_proofs_chart(df_rg08_all, focus_model_ids=focus_set)
-    fig_costs = build_cost_breakdown_chart(df_tariffs_all, focus_model_ids=focus_set)
-    fig_tariffs = build_tariff_history_chart(df_tariffs_all, focus_model_ids=focus_set)
-
-    r1_c1, r1_c2 = st.columns(2)
-    with r1_c1:
-        _render_selectable_model_chart(fig_pareto, "pareto_chart", PLOTLY_PARETO_CONFIG)
-    with r1_c2:
-        _render_selectable_model_chart(fig_prf1, "prf1_chart", PLOTLY_CONFIG)
-
-    r2_c1, r2_c2 = st.columns(2)
-    with r2_c1:
-        st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
-    with r2_c2:
-        _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
-
-    # Matrice de scénarios tabulaire en lecture seule avec mise en valeur Focus comparatif
-    matrix_table_df, matrix_model_ids = _build_scenario_matrix_dataframe(df_matrix_all)
-    if not matrix_table_df.empty:
-        render_section_title("Matrice détaillée Modèle × Scénario (F1 % & Contrôle FP)", icon="database")
-        matrix_focus_flags = [mid in focus_set for mid in matrix_model_ids] if focus_set else []
-        matrix_display = (
-            _style_focus_rows(matrix_table_df, matrix_focus_flags)
-            if focus_set
-            else matrix_table_df
+    fig_pareto = fig_prf1 = fig_heatmap = fig_latency = fig_rg08 = fig_costs = fig_tariffs = None
+    if not focus_has_zero_exec:
+        # 4. Analyses détaillées : Frontière de Pareto, Précision/Rappel/F1, Heatmap Scénarios & Latence
+        render_section_title("Analyses détaillées & Frontière de Pareto", icon="sliders")
+        df_matrix_all = fetch_scenario_matrix_kpis(
+            id_benchmark=id_benchmark,
+            id_modeles=None,
+            mode_utilisation=mode_utilisation,
+            difficultes=difficultes,
+            id_scenarios=id_scenarios,
+            include_zero_exec=include_zero_exec,
         )
-        st.dataframe(
-            matrix_display,
-            width="stretch",
-            hide_index=True,
-            column_config={"Logo": st.column_config.ImageColumn("", width="small")},
+        df_rg08_all = fetch_detection_rg08_breakdown(
+            id_benchmark=id_benchmark,
+            id_modeles=None,
+            mode_utilisation=mode_utilisation,
+            difficultes=difficultes,
+            id_scenarios=id_scenarios,
         )
+        df_tariffs_all = fetch_tariff_history_series(id_modeles=None)
 
-    # 5. Graphiques du bas (RG-08 Preuves & RG-05 Coûts/Tarifs) avec masquage intelligent en mode Focus
-    show_cost_breakdown = _has_focused_cost_data(df_tariffs_all, focus_set)
-    show_tariff_history = _has_focused_tariff_history(df_tariffs_all, focus_set)
+        opt_col1, _ = st.columns([1, 3])
+        with opt_col1:
+            log_x = st.toggle("Échelle logarithmique (Coût X)", value=True)
 
-    render_section_title("Audit des Preuves (RG-08) & Gouvernance Budgétaire (RG-05)", icon="check_circle")
-    if show_cost_breakdown:
-        r3_c1, r3_c2 = st.columns(2)
-        with r3_c1:
+        fig_pareto = build_pareto_f1_cost_chart(
+            df_bench_all,
+            include_failed_cost=include_failed_cost,
+            log_x=log_x,
+            focus_model_ids=focus_set,
+        )
+        fig_prf1 = build_prf1_grouped_chart(df_bench_all, focus_model_ids=focus_set)
+        fig_heatmap = build_scenario_heatmap_chart(df_matrix_all, focus_model_ids=focus_set)
+        fig_latency = build_f1_vs_latency_chart(df_bench_all, focus_model_ids=focus_set)
+        fig_rg08 = build_rg08_proofs_chart(df_rg08_all, focus_model_ids=focus_set)
+        fig_costs = build_cost_breakdown_chart(df_tariffs_all, focus_model_ids=focus_set)
+        fig_tariffs = build_tariff_history_chart(df_tariffs_all, focus_model_ids=focus_set)
+
+        r1_c1, r1_c2 = st.columns(2)
+        with r1_c1:
+            _render_selectable_model_chart(fig_pareto, "pareto_chart", PLOTLY_PARETO_CONFIG)
+        with r1_c2:
+            _render_selectable_model_chart(fig_prf1, "prf1_chart", PLOTLY_CONFIG)
+
+        r2_c1, r2_c2 = st.columns(2)
+        with r2_c1:
+            st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
+        with r2_c2:
+            _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
+
+        # Matrice de scénarios tabulaire en lecture seule avec mise en valeur Focus comparatif
+        matrix_table_df, matrix_model_ids = _build_scenario_matrix_dataframe(df_matrix_all)
+        if not matrix_table_df.empty:
+            render_section_title("Matrice détaillée Modèle × Scénario : Score F1 & Contrôle FP", icon="database")
+            matrix_focus_flags = [mid in focus_set for mid in matrix_model_ids] if focus_set else []
+            matrix_display = (
+                _style_focus_rows(matrix_table_df, matrix_focus_flags)
+                if focus_set
+                else matrix_table_df
+            )
+            st.dataframe(
+                matrix_display,
+                width="stretch",
+                hide_index=True,
+                column_config={"Logo": st.column_config.ImageColumn("", width="small")},
+            )
+
+        # 5. Graphiques du bas (RG-08 Preuves & RG-05 Coûts/Tarifs) avec masquage intelligent en mode Focus / local
+        show_cost_breakdown = _has_focused_cost_data(df_tariffs_all, focus_set, mode_utilisation=mode_utilisation)
+        show_tariff_history = _has_focused_tariff_history(df_tariffs_all, focus_set, mode_utilisation=mode_utilisation)
+
+        render_section_title("Audit des Preuves (RG-08) & Gouvernance Budgétaire (RG-05)", icon="check_circle")
+        if show_cost_breakdown:
+            r3_c1, r3_c2 = st.columns(2)
+            with r3_c1:
+                _render_selectable_model_chart(fig_rg08, "rg08_chart", PLOTLY_CONFIG)
+                render_chart_caption(
+                    "Utilité métier (RG-08) : mesure la fiabilité opérationnelle des alertes en séparant les Vrais Positifs "
+                    "appuyés par une preuve technique acceptée des Faux Positifs à auditer en priorité (sans modifier le score F1)."
+                )
+            with r3_c2:
+                _render_selectable_model_chart(fig_costs, "costs_chart", PLOTLY_CONFIG)
+                render_chart_caption(
+                    "Utilité métier (RG-05) : identifie le poids budgétaire respectif des tokens d'entrée, de génération, "
+                    "du cache de contexte et du surcoût induit par les exécutions échouées."
+                )
+        else:
             _render_selectable_model_chart(fig_rg08, "rg08_chart", PLOTLY_CONFIG)
             render_chart_caption(
                 "Utilité métier (RG-08) : mesure la fiabilité opérationnelle des alertes en séparant les Vrais Positifs "
                 "appuyés par une preuve technique acceptée des Faux Positifs à auditer en priorité (sans modifier le score F1)."
             )
-        with r3_c2:
-            _render_selectable_model_chart(fig_costs, "costs_chart", PLOTLY_CONFIG)
-            render_chart_caption(
-                "Utilité métier (RG-05) : identifie le poids budgétaire respectif des tokens d'entrée, de génération, "
-                "du cache de contexte et du surcoût induit par les exécutions échouées."
-            )
-    else:
-        _render_selectable_model_chart(fig_rg08, "rg08_chart", PLOTLY_CONFIG)
-        render_chart_caption(
-            "Utilité métier (RG-08) : mesure la fiabilité opérationnelle des alertes en séparant les Vrais Positifs "
-            "appuyés par une preuve technique acceptée des Faux Positifs à auditer en priorité (sans modifier le score F1)."
-        )
 
-    if show_tariff_history:
-        st.plotly_chart(fig_tariffs, width="stretch", theme=None, config=PLOTLY_CONFIG)
-        render_chart_caption(
-            "Utilité métier (RG-05 — Historisation) : démontre que chaque exécution conserve le tarif unitaire en vigueur "
-            "à la date du test (ex. baisse tarifaire sur GPT 4o ou hausse sur Gemini 2.5-flash), préservant l'intégrité comptable historique."
-        )
+        if show_tariff_history:
+            st.plotly_chart(fig_tariffs, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            render_chart_caption(
+                "Utilité métier (RG-05 : Historisation) : démontre que chaque exécution conserve le tarif unitaire en vigueur "
+                "à la date du test (ex. baisse tarifaire sur GPT 4o ou hausse sur Gemini 2.5-flash), préservant l'intégrité comptable historique."
+            )
 
     # 6. Détail ligne par ligne des exécutions en lecture seule (st.dataframe)
     render_section_title("Journal détaillé des exécutions", icon="database")
@@ -645,21 +674,23 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     with st.expander("Exports & Ressources (PNG & LaTeX)", expanded=False):
         ex_c1, ex_c2 = st.columns(2)
         with ex_c1:
-            if st.button(":material/image: Exporter les figures PNG HD", type="primary"):
+            export_figs = [
+                (fname, fig)
+                for fname, fig in [
+                    ("fig_pareto_f1_cost.png", fig_pareto),
+                    ("fig_prf1_grouped.png", fig_prf1),
+                    ("fig_heatmap_scenarios.png", fig_heatmap),
+                    ("fig_f1_latency.png", fig_latency),
+                    ("fig_proofs_rg08.png", fig_rg08),
+                    ("fig_cost_breakdown.png", fig_costs),
+                    ("fig_tariff_history.png", fig_tariffs),
+                ]
+                if fig is not None
+            ]
+            if st.button(":material/image: Exporter les figures PNG HD", type="primary", disabled=not export_figs):
                 try:
                     with st.spinner("Export haute définition via Kaleido..."):
-                        saved = export_all_report_figures(
-                            [
-                                ("fig_pareto_f1_cost.png", fig_pareto),
-                                ("fig_prf1_grouped.png", fig_prf1),
-                                ("fig_heatmap_scenarios.png", fig_heatmap),
-                                ("fig_f1_latency.png", fig_latency),
-                                ("fig_proofs_rg08.png", fig_rg08),
-                                ("fig_cost_breakdown.png", fig_costs),
-                                ("fig_tariff_history.png", fig_tariffs),
-                            ],
-                            FIGURES_DIR,
-                        )
+                        saved = export_all_report_figures(export_figs, FIGURES_DIR)
                     st.success(f"{len(saved)} figures exportées dans `figures/`.")
                 except Exception as exc:
                     st.warning(f"Export PNG indisponible dans cet environnement ({exc}).")

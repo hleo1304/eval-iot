@@ -261,7 +261,7 @@ def build_top_f1_bar_chart(
     apply_aa_layout(
         fig,
         title="Score F1 (%)",
-        subtitle="Qualité globale de détection (plus haut = meilleur)",
+        subtitle="Qualité globale de détection",
         height=430,
         show_legend=False,
         yaxis_title="Score F1 (%)",
@@ -338,7 +338,7 @@ def build_top_latency_bar_chart(
     apply_aa_layout(
         fig,
         title="Latence moyenne (s)",
-        subtitle="Durée moyenne d'une exécution (plus bas = plus rapide)",
+        subtitle="Durée moyenne d'une exécution",
         height=430,
         show_legend=False,
         yaxis_title="Secondes (s)",
@@ -417,7 +417,7 @@ def build_top_cost_bar_chart(
     apply_aa_layout(
         fig,
         title="Coût total (USD)",
-        subtitle="Budget cumulé (plus bas = plus économique)",
+        subtitle="Budget cumulé",
         height=430,
         show_legend=False,
         yaxis_title="Coût (USD)",
@@ -520,10 +520,7 @@ def build_pareto_f1_cost_chart(
     """Graphe Pareto : points circulaires uniformes (size=10), couleurs éditeur, Quadrant optimal & marges 12 %."""
     fig = go.Figure()
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
-    pareto_subtitle = (
-        "Frontière de Pareto : relie les modèles offrant le meilleur score F1 pour chaque niveau de budget "
-        "(aucun modèle n'est à la fois plus performant et moins coûteux)."
-    )
+    pareto_subtitle = "Score F1 selon le coût total (frontière de Pareto en pointillés)"
     if df_bench.empty:
         apply_aa_layout(
             fig,
@@ -730,7 +727,7 @@ def build_prf1_grouped_chart(
     apply_aa_layout(
         fig,
         title="Précision, Rappel et Score F1 (micro-moyenne)",
-        subtitle="Décomposition par modèle de la capacité à éviter les fausses alertes (Précision) et les oublis (Rappel).",
+        subtitle="Comparaison des métriques de détection par modèle",
         height=490,
         xaxis_title="",
         yaxis_title="Score (%)",
@@ -875,7 +872,7 @@ def build_scenario_heatmap_chart(
     apply_aa_layout(
         fig,
         title="Matrice de performance par Scénario (F1 % & Contrôle FP)",
-        subtitle="Score F1 (%) sur scénarios vulnérables et nombre compact de Faux Positifs (FP) sur le scénario hardened.",
+        subtitle="Score F1 (%) par scénario et Faux Positifs sur contrôle",
         height=490,
         show_legend=False,
         lock_axes=True,
@@ -893,7 +890,7 @@ def build_f1_vs_latency_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 4 : Compromis Score F1 vs Durée moyenne d'exécution (min) — points circulaires & couleurs éditeurs."""
+    """Graphe 4 : Compromis Score F1 vs Durée moyenne d'exécution (min) : points circulaires & couleurs éditeurs."""
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Score F1 vs Latence moyenne d'inférence", height=490, show_legend=False)
@@ -957,7 +954,7 @@ def build_f1_vs_latency_chart(
     apply_aa_layout(
         fig,
         title="Score F1 vs Latence moyenne d'inférence",
-        subtitle="Compromis entre la précision de l'audit IoT et le temps moyen d'analyse par scénario.",
+        subtitle="Précision de l'audit selon la durée moyenne d'analyse",
         height=490,
         xaxis_title="Durée moyenne par exécution (minutes)",
         yaxis_title="Score F1 global (%)",
@@ -975,7 +972,7 @@ def build_rg08_proofs_chart(
     df_rg08: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 5 : Audit RG-08 — Palette éditoriale douce (vert sauge, bleu-gris, corail doux, ardoise clair)."""
+    """Graphe 5 : Audit RG-08 : Palette éditoriale douce (vert sauge, bleu-gris, corail doux, ardoise clair)."""
     fig = go.Figure()
     if df_rg08.empty:
         apply_aa_layout(fig, "Qualification VP/FP et Confirmation par les preuves (RG-08)", height=490, show_legend=False)
@@ -1009,7 +1006,7 @@ def build_rg08_proofs_chart(
     apply_aa_layout(
         fig,
         title="Qualification VP/FP et Confirmation par les preuves (RG-08)",
-        subtitle="Distingue les vraies vulnérabilités appuyées par une preuve validée des fausses alertes à auditer.",
+        subtitle="Détections confirmées par preuve vs alertes non confirmées",
         height=490,
         yaxis_title="Nombre brut de détections",
         lock_axes=True,
@@ -1023,7 +1020,7 @@ def build_cost_breakdown_chart(
     df_tariffs: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 6A : Structure des coûts API (RG-05) — Palette douce (ardoise, indigo doux, bleu ciel, rose corail)."""
+    """Graphe 6A : Structure des coûts API (RG-05) : Palette douce (ardoise, indigo doux, bleu ciel, rose corail)."""
     fig = go.Figure()
     if df_tariffs.empty:
         apply_aa_layout(fig, "Structure des coûts API par type de tokens & échecs (RG-05)", height=490, show_legend=False)
@@ -1081,7 +1078,7 @@ def build_cost_breakdown_chart(
     apply_aa_layout(
         fig,
         title="Structure des coûts API par type de tokens & échecs (RG-05)",
-        subtitle="Répartition du budget entre tokens d'entrée, de génération, lecture de cache et runs en échec.",
+        subtitle="Ventilation du budget par type de tokens et échecs",
         height=490,
         yaxis_title="Coût cumulé (USD)",
         lock_axes=True,
@@ -1159,7 +1156,7 @@ def build_tariff_history_chart(
     apply_aa_layout(
         fig,
         title="Historisation des tarifs Input/1M tokens au fil des exécutions (RG-05)",
-        subtitle="Trace les changements de grille tarifaire figés lors de chaque exécution afin de garantir l'exactitude des coûts passés.",
+        subtitle="Évolution des grilles tarifaires figées par exécution",
         height=490,
         yaxis_title="Tarif Input ($ / 1M tokens)",
         lock_axes=True,

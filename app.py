@@ -1,4 +1,4 @@
-"""Application Streamlit Eval-IoT — Interface Évaluateur (PostgreSQL 16 pur)."""
+"""Application Streamlit Eval-IoT : Interface Évaluateur (PostgreSQL 16 pur)."""
 
 from __future__ import annotations
 
@@ -19,6 +19,22 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+if st.query_params.get("reset_filters") == "1":
+    for _fk in (
+        "bench_filter_select",
+        "focus_models_select",
+        "mode_util_radio",
+        "diff_filter_select",
+        "scen_filter_select",
+        "toggle_zero_exec",
+        "toggle_failed_cost",
+        "_toggle_focus_model",
+        "_reset_focus_only",
+    ):
+        st.session_state.pop(_fk, None)
+    del st.query_params["reset_filters"]
+    st.rerun()
+
 inject_aa_theme()
 
 env_info = get_db_environment_info()
@@ -35,7 +51,11 @@ st.markdown(
     f"""
     <div class="aa-hero">
         <div>
-            <h1 class="aa-hero-title">{hero_icon}<span>Eval-IoT — Benchmark Cybersécurité IoT par LLM</span></h1>
+            <h1 class="aa-hero-title">
+                <a href="?reset_filters=1" target="_self" style="text-decoration:none; color:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:0.55rem;">
+                    {hero_icon}<span>Eval-IoT : Benchmark Cybersécurité IoT par LLM</span>
+                </a>
+            </h1>
             <div class="aa-hero-sub">
                 Analyse dynamique depuis vues PostgreSQL 16 (RG-01 à RG-08 · Micro-moyenne · Tarifs historiques)
             </div>
@@ -94,6 +114,7 @@ with st.sidebar:
             options=bench_choices,
             format_func=lambda item: item[1],
             index=0,
+            key="bench_filter_select",
         )
         filters["id_benchmark"] = selected_bench[0]
         filters["benchmark_label"] = selected_bench[1]
@@ -101,6 +122,8 @@ with st.sidebar:
         df_m = opts["modeles"]
         if not df_m.empty:
             model_map = {int(r["id_modele"]): str(r["label"]) for _, r in df_m.iterrows()}
+            if st.session_state.pop("_reset_focus_only", False):
+                st.session_state["focus_models_select"] = []
             # Gestion du clic direct sur un modèle dans les graphiques (avant instanciation du multiselect)
             toggled_model = st.session_state.pop("_toggle_focus_model", None)
             if toggled_model is not None:
@@ -136,6 +159,7 @@ with st.sidebar:
             "Mode d'utilisation",
             options=["Tous", "API", "local"],
             horizontal=True,
+            key="mode_util_radio",
         )
 
         df_s = opts["scenarios"]
@@ -152,6 +176,7 @@ with st.sidebar:
                 "Difficulté",
                 options=diff_opts,
                 placeholder="Toutes difficultés",
+                key="diff_filter_select",
             )
             filters["difficultes"] = tuple(sel_diffs) if sel_diffs else None
 
@@ -166,16 +191,19 @@ with st.sidebar:
                 options=list(scen_map.keys()),
                 format_func=lambda sid: scen_map[sid],
                 placeholder="Tous les scénarios",
+                key="scen_filter_select",
             )
             filters["id_scenarios"] = tuple(sel_scens) if sel_scens else None
 
         filters["include_zero_exec"] = st.toggle(
             "Inclure modèles à 0 exécution (ex. M8)",
             value=True,
+            key="toggle_zero_exec",
         )
         filters["include_failed_cost"] = st.toggle(
             "Inclure coûts des exécutions échouées",
             value=False,
+            key="toggle_failed_cost",
             help="Ajoute le coût des tokens consommés par les exécutions 'echouee' au budget USD (les scores F1/P/R restent strictement sur 'terminee').",
         )
 

@@ -1,4 +1,4 @@
-"""Charte graphique éditoriale Artificial Analysis (Light Mode) — Curseur d'onglet glissant & Sidebar propre."""
+"""Charte graphique éditoriale Artificial Analysis (Light Mode) : Onglets pilules & Sidebar propre."""
 
 from __future__ import annotations
 
@@ -750,7 +750,7 @@ def render_focus_model_banner(focus_cards: list[dict[str, str]]) -> None:
         name = html.escape(item.get("label", ""))
         editeur = html.escape(item.get("editeur", ""))
         rank_txt = html.escape(item.get("rank", ""))
-        f1_txt = html.escape(item.get("f1", "—"))
+        f1_txt = html.escape(item.get("f1", "N/A"))
         chips_html.append(
             f'<div class="aa-model-chip">'
             f"{logo}"
@@ -763,15 +763,12 @@ def render_focus_model_banner(focus_cards: list[dict[str, str]]) -> None:
     focus_svg = get_lucide_svg("focus", size=16, color="#18181B")
     st.markdown(
         f"""
-        <div class="aa-focus-strip">
+        <div class="aa-focus-strip" style="margin-bottom:0;">
             <div style="display:flex;align-items:center;gap:0.4rem;font-size:0.78rem;font-weight:700;color:#18181B;text-transform:uppercase;letter-spacing:0.04em;">
                 {focus_svg}
                 <span>Focus comparatif actif :</span>
             </div>
             {''.join(chips_html)}
-            <span style="font-size:0.76rem;color:#52525B;margin-left:auto;">
-                Tous les modèles restent visibles dans les tableaux et graphiques (sélection en surbrillance)
-            </span>
         </div>
         """,
         unsafe_allow_html=True,
