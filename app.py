@@ -81,15 +81,15 @@ with st.sidebar:
         opts = fetch_filter_options()
         df_b = opts["benchmarks"]
         bench_choices: list[tuple[int | None, str]] = [
-            (int(r["id_benchmark"]), str(r["label"])) for _, r in df_b.iterrows()
+            (None, "Tous les scénarios (dédupliqués)"),
+            *[(int(r["id_benchmark"]), str(r["label"])) for _, r in df_b.iterrows()],
         ]
-        bench_choices.append((None, "Tous les scénarios (dédupliqués)"))
 
         selected_bench = st.selectbox(
             "Benchmark",
             options=bench_choices,
             format_func=lambda item: item[1],
-            index=0 if len(bench_choices) > 1 else 0,
+            index=0,
         )
         filters["id_benchmark"] = selected_bench[0]
         filters["benchmark_label"] = selected_bench[1]
@@ -112,6 +112,13 @@ with st.sidebar:
         )
 
         df_s = opts["scenarios"]
+        df_bs = opts.get("benchmark_scenarios", None)
+        if filters["id_benchmark"] is not None and df_bs is not None and not df_bs.empty:
+            allowed_scens = set(
+                df_bs[df_bs["id_benchmark"] == filters["id_benchmark"]]["id_scenario"].astype(int).tolist()
+            )
+            df_s = df_s[df_s["id_scenario"].isin(allowed_scens)]
+
         if not df_s.empty:
             diff_opts = sorted(df_s["difficulte"].dropna().unique().tolist())
             sel_diffs = st.multiselect(
@@ -121,7 +128,12 @@ with st.sidebar:
             )
             filters["difficultes"] = tuple(sel_diffs) if sel_diffs else None
 
-            scen_map = {int(r["id_scenario"]): str(r["label"]) for _, r in df_s.iterrows()}
+            if filters["difficultes"]:
+                df_s_scen = df_s[df_s["difficulte"].isin(filters["difficultes"])]
+            else:
+                df_s_scen = df_s
+
+            scen_map = {int(r["id_scenario"]): str(r["label"]) for _, r in df_s_scen.iterrows()}
             sel_scens = st.multiselect(
                 "Scénarios",
                 options=list(scen_map.keys()),

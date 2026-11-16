@@ -1,4 +1,4 @@
-"""Onglet 1 (par défaut) : Dashboard KPI & Visualisations Artificial Analysis."""
+"""Onglet 1 (par défaut) : Dashboard KPI & Visualisations Artificial Analysis (Light Mode)."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from src.queries import (
     fetch_tariff_history_series,
 )
 from src.ui.charts import (
+    PLOTLY_CONFIG,
     build_cost_breakdown_chart,
     build_f1_vs_latency_chart,
     build_pareto_f1_cost_chart,
@@ -43,6 +44,92 @@ def _fmt_usd(val: Any) -> str:
     return f"${float(val):.4f}"
 
 
+def _fmt_int_or_dash(val: Any) -> str:
+    if val is None or pd.isna(val):
+        return "—"
+    return str(int(round(float(val))))
+
+
+def _build_scenario_matrix_dataframe(df_matrix: pd.DataFrame) -> pd.DataFrame:
+    """Construit un tableau pivot Modèle × Scénario lisible en lecture seule sans valeurs vides."""
+    if df_matrix.empty:
+        return pd.DataFrame()
+
+    scenarios_order = (
+        df_matrix[["id_scenario", "scenario_label"]]
+        .drop_duplicates(subset=["id_scenario", "scenario_label"])
+        .sort_values("id_scenario")["scenario_label"]
+        .astype(str)
+        .tolist()
+    )
+    work = df_matrix.copy()
+    work["f1_num"] = pd.to_numeric(work["f1_score"], errors="coerce")
+    models_order = (
+        work.groupby("modele_label", as_index=False)["f1_num"]
+        .mean()
+        .sort_values("f1_num", ascending=False, na_position="last")["modele_label"]
+        .astype(str)
+        .tolist()
+    )
+
+    lookup = {
+        (str(r["modele_label"]), str(r["scenario_label"])): r
+        for _, r in work.iterrows()
+    }
+    rows: list[dict[str, str]] = []
+    for m_lbl in models_order:
+        row_dict: dict[str, str] = {"Modèle": m_lbl}
+        for s_lbl in scenarios_order:
+            rec = lookup.get((m_lbl, s_lbl))
+            nb_runs = int(rec["nb_runs"]) if rec is not None and pd.notna(rec.get("nb_runs")) else 0
+            if rec is None or nb_runs == 0:
+                row_dict[s_lbl] = "—"
+            elif int(rec["nb_attendus"] or 0) == 0:
+                fp_n = int(rec["sum_fp"] or 0) if pd.notna(rec["sum_fp"]) else 0
+                row_dict[s_lbl] = f"{fp_n} FP (Contrôle)"
+            else:
+                f1_val = rec["f1_score"]
+                f1_pct = 0.0 if f1_val is None or pd.isna(f1_val) else float(f1_val) * 100.0
+                vp_n = int(rec["sum_vp"] or 0) if pd.notna(rec["sum_vp"]) else 0
+                fp_n = int(rec["sum_fp"] or 0) if pd.notna(rec["sum_fp"]) else 0
+                fn_n = int(rec["sum_fn"] or 0) if pd.notna(rec["sum_fn"]) else 0
+                row_dict[s_lbl] = f"{f1_pct:.1f}% (VP:{vp_n} FP:{fp_n} FN:{fn_n})"
+        rows.append(row_dict)
+    return pd.DataFrame(rows)
+
+
+def _build_leaderboard_latex(lb_view: pd.DataFrame) -> str:
+    """Génère un tableau LaTeX booktabs propre sans dépendance Jinja2 ni Pandas4Warning."""
+    cols = list(lb_view.columns)
+    align = "lll" + "r" * max(0, len(cols) - 3)
+    header = " & ".join(str(c).replace("%", "\\%") for c in cols) + " \\\\"
+    lines = [
+        "\\begin{tabular}{" + align + "}",
+        "\\toprule",
+        header,
+        "\\midrule",
+    ]
+    for _, row in lb_view.iterrows():
+        cells: list[str] = []
+        for col in cols:
+            val = row[col]
+            if val is None or pd.isna(val):
+                cells.append("—")
+            elif isinstance(val, float):
+                if col == "Coût USD":
+                    cells.append(f"\\${val:.4f}")
+                elif "%" in col:
+                    cells.append(f"{val:.1f}\\%")
+                else:
+                    cells.append(f"{val:.1f}")
+            else:
+                cells.append(str(val).replace("_", "\\_").replace("%", "\\%"))
+        lines.append(" & ".join(cells) + " \\\\")
+    lines.append("\\bottomrule")
+    lines.append("\\end{tabular}")
+    return "\n".join(lines)
+
+
 def render_tab_kpi(filters: dict[str, Any]) -> None:
     """Affiche le Dashboard analytique complet piloté par les vues PostgreSQL."""
     id_benchmark = filters["id_benchmark"]
@@ -50,8 +137,8 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     mode_utilisation = filters["mode_utilisation"]
     difficultes = filters["difficultes"]
     id_scenarios = filters["id_scenarios"]
-    include_zero_exec = filters["include_zero_exec"]
-    include_failed_cost = filters["include_failed_cost"]
+    include_zero_exec = bool(filters["include_zero_exec"])
+    include_failed_cost = bool(filters["include_failed_cost"])
 
     summary = fetch_summary_kpis(
         id_benchmark=id_benchmark,
@@ -76,10 +163,10 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         id_scenarios=id_scenarios,
     )
 
-    if df_exec.empty and (df_bench.empty or df_bench["nb_executions_terminees"].sum() == 0):
+    if df_exec.empty and (df_bench.empty or df_bench["nb_executions_terminees"].fillna(0).sum() == 0):
         st.info(
-            "Aucune exécution correspondante en base pour ce périmètre. "
-            "Si la base vient d'être initialisée, importez les 9 fichiers CSV depuis l'onglet **📥 Import CSV**."
+            "Aucune exécution terminée pour ce périmètre de filtrage. "
+            "Ajustez les filtres latéraux ou importez les fichiers CSV dans l'onglet **📥 Import CSV**."
         )
         if df_bench.empty:
             return
@@ -149,17 +236,23 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             badge_tone="purple",
         )
 
-    # 2. Leaderboard comparatif (inspiré d'Artificial Analysis)
+    # 2. Leaderboard comparatif en lecture seule (st.dataframe)
     render_section_title(f"Leaderboard comparatif des modèles — {filters['benchmark_label']}")
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     lb_df = df_bench.copy()
-    lb_df["Modèle"] = lb_df["nom_modele"] + " " + lb_df["modele_version"]
-    lb_df["Précision %"] = lb_df["precision_globale"].apply(lambda x: round(float(x) * 100.0, 1) if pd.notna(x) else None)
-    lb_df["Rappel %"] = lb_df["rappel_global"].apply(lambda x: round(float(x) * 100.0, 1) if pd.notna(x) else None)
-    lb_df["Score F1 %"] = lb_df["f1_global"].apply(lambda x: round(float(x) * 100.0, 1) if pd.notna(x) else None)
-    lb_df["Coût USD"] = lb_df[cost_col]
-    lb_df["Confirmées %"] = lb_df["taux_confirmation_pct"]
-    lb_df["Durée moy. (s)"] = lb_df["duree_moyenne_secondes"]
+    lb_df["Modèle"] = lb_df["nom_modele"].astype(str) + " " + lb_df["modele_version"].astype(str)
+    lb_df["Précision %"] = lb_df["precision_globale"].apply(
+        lambda x: round(float(x) * 100.0, 1) if pd.notna(x) else None
+    )
+    lb_df["Rappel %"] = lb_df["rappel_global"].apply(
+        lambda x: round(float(x) * 100.0, 1) if pd.notna(x) else None
+    )
+    lb_df["Score F1 %"] = lb_df["f1_global"].apply(
+        lambda x: round(float(x) * 100.0, 1) if pd.notna(x) else None
+    )
+    lb_df["Coût USD"] = pd.to_numeric(lb_df[cost_col], errors="coerce")
+    lb_df["Confirmées %"] = pd.to_numeric(lb_df["taux_confirmation_pct"], errors="coerce")
+    lb_df["Durée moy. (s)"] = pd.to_numeric(lb_df["duree_moyenne_secondes"], errors="coerce")
 
     display_cols = [
         "Modèle",
@@ -208,7 +301,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         },
     )
 
-    # 3. Visualisations Plotly (6 graphiques)
+    # 3. Visualisations Plotly (plotly_white, légendes sous les graphiques, displayModeBar=False)
     render_section_title("Analyses graphiques & Frontière d'efficience")
     df_matrix = fetch_scenario_matrix_kpis(
         id_benchmark=id_benchmark,
@@ -216,6 +309,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         mode_utilisation=mode_utilisation,
         difficultes=difficultes,
         id_scenarios=id_scenarios,
+        include_zero_exec=include_zero_exec,
     )
     df_rg08 = fetch_detection_rg08_breakdown(
         id_benchmark=id_benchmark,
@@ -240,23 +334,29 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
 
     r1_c1, r1_c2 = st.columns(2)
     with r1_c1:
-        st.plotly_chart(fig_pareto, width="stretch")
+        st.plotly_chart(fig_pareto, width="stretch", theme=None, config=PLOTLY_CONFIG)
     with r1_c2:
-        st.plotly_chart(fig_prf1, width="stretch")
+        st.plotly_chart(fig_prf1, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
     r2_c1, r2_c2 = st.columns(2)
     with r2_c1:
-        st.plotly_chart(fig_heatmap, width="stretch")
+        st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
     with r2_c2:
-        st.plotly_chart(fig_latency, width="stretch")
+        st.plotly_chart(fig_latency, width="stretch", theme=None, config=PLOTLY_CONFIG)
+
+    # Matrice de scénarios tabulaire en lecture seule (garantit une lisibilité complète)
+    matrix_table_df = _build_scenario_matrix_dataframe(df_matrix)
+    if not matrix_table_df.empty:
+        render_section_title("Matrice détaillée Modèle × Scénario (F1 % & Contrôle FP)")
+        st.dataframe(matrix_table_df, width="stretch", hide_index=True)
 
     r3_c1, r3_c2 = st.columns(2)
     with r3_c1:
-        st.plotly_chart(fig_rg08, width="stretch")
+        st.plotly_chart(fig_rg08, width="stretch", theme=None, config=PLOTLY_CONFIG)
     with r3_c2:
-        st.plotly_chart(fig_costs, width="stretch")
+        st.plotly_chart(fig_costs, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
-    st.plotly_chart(fig_tariffs, width="stretch")
+    st.plotly_chart(fig_tariffs, width="stretch", theme=None, config=PLOTLY_CONFIG)
 
     # Export vers LaTeX (figures/ + tableau booktabs)
     with st.expander("📤 Exporter les figures (PNG HD) et le tableau LaTeX pour Rapport Latex.tex"):
@@ -279,12 +379,9 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                         )
                     st.success(f"{len(saved)} figures exportées dans `figures/`.")
                 except Exception as exc:
-                    st.warning(
-                        f"Export PNG indisponible dans cet environnement ({exc}). "
-                        "Utilisez le bouton d'export interactif Plotly (icône appareil photo en haut de chaque graphique)."
-                    )
+                    st.warning(f"Export PNG indisponible dans cet environnement ({exc}).")
         with ex_c2:
-            latex_str = lb_view.fillna("—").to_latex(index=False, float_format="%.2f")
+            latex_str = _build_leaderboard_latex(lb_view)
             st.download_button(
                 "📄 Télécharger le tableau Leaderboard (.tex)",
                 data=latex_str.encode("utf-8"),
@@ -292,36 +389,56 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                 mime="text/plain",
             )
 
-    # 4. Détail ligne par ligne des exécutions (v_kpi_execution)
+    # 4. Détail ligne par ligne des exécutions (v_kpi_execution) en lecture seule (st.dataframe)
     render_section_title("Journal détaillé des exécutions (v_kpi_execution)")
-    exec_view = pd.DataFrame(
-        {
-            "ID": df_exec["id_execution"],
-            "Début": df_exec["date_heure_debut"],
-            "Modèle": df_exec["nom_modele"] + " " + df_exec["modele_version"],
-            "Scénario": df_exec["scenario_nom"] + " v" + df_exec["scenario_version"],
-            "Difficulté": df_exec["difficulte"],
-            "Statut": df_exec["statut"],
-            "Durée (s)": df_exec["duree_secondes"],
-            "VP": df_exec["vp"],
-            "FP": df_exec["fp"],
-            "FN": df_exec["fn"],
-            "Précision": df_exec["precision_score"].apply(_fmt_pct),
-            "Rappel": df_exec.apply(
-                lambda r: "— (Contrôle)"
-                if r["statut"] == "terminee" and int(r["nb_attendus"] or 0) == 0
-                else _fmt_pct(r["rappel_score"]),
-                axis=1,
-            ),
-            "Score F1": df_exec["f1_score"].apply(_fmt_pct),
-            "Coût USD": df_exec["cout_total_usd"].apply(_fmt_usd),
-            "Confirmées": df_exec.apply(
-                lambda r: f"{int(r['nb_detections_confirmees'])}/{int(r['nb_detections_totales'])}",
-                axis=1,
-            ),
-        }
-    )
-    st.dataframe(exec_view, width="stretch", hide_index=True)
+    if df_exec.empty:
+        st.info("Aucune exécution enregistrée pour les critères de filtrage actuels.")
+    else:
+        exec_rows: list[dict[str, Any]] = []
+        for _, r in df_exec.iterrows():
+            statut = str(r["statut"] or "")
+            is_done = statut == "terminee"
+            nb_att = int(float(r["nb_attendus"])) if pd.notna(r["nb_attendus"]) else 0
+            debut_val = r["date_heure_debut"]
+            debut_str = (
+                pd.Timestamp(debut_val).strftime("%Y-%m-%d %H:%M:%S")
+                if pd.notna(debut_val)
+                else "—"
+            )
+            duree_val = r["duree_secondes"]
+            duree_str = f"{float(duree_val):.0f} s" if pd.notna(duree_val) else "—"
+            rappel_str = (
+                "— (Contrôle)"
+                if (is_done and nb_att == 0)
+                else (_fmt_pct(r["rappel_score"]) if is_done else "—")
+            )
+            conf_str = (
+                f"{_fmt_int_or_dash(r['nb_detections_confirmees'])}/{_fmt_int_or_dash(r['nb_detections_totales'])}"
+                if is_done
+                else "—"
+            )
+            exec_rows.append(
+                {
+                    "ID": int(r["id_execution"]),
+                    "Début": debut_str,
+                    "Modèle": f"{r['nom_modele']} {r['modele_version']}",
+                    "Scénario": f"{r['scenario_nom']} v{r['scenario_version']}",
+                    "Difficulté": str(r["difficulte"]),
+                    "Statut": statut,
+                    "Durée": duree_str,
+                    "VP": _fmt_int_or_dash(r["vp"]) if is_done else "—",
+                    "FP": _fmt_int_or_dash(r["fp"]) if is_done else "—",
+                    "FN": _fmt_int_or_dash(r["fn"]) if is_done else "—",
+                    "Précision": _fmt_pct(r["precision_score"]) if is_done else "—",
+                    "Rappel": rappel_str,
+                    "Score F1": _fmt_pct(r["f1_score"]) if is_done else "—",
+                    "Coût USD": _fmt_usd(r["cout_total_usd"]),
+                    "Confirmées": conf_str,
+                }
+            )
+        exec_view = pd.DataFrame(exec_rows)
+        st.dataframe(exec_view, width="stretch", hide_index=True)
+
     st.caption(
         "Note RG-06 : Les exécutions au statut `echouee` ou `en_cours` conservent leurs métriques de score à `—` (NULL) "
         "et sont exclues du calcul F1 des benchmarks ; sur le scénario de contrôle (`0` faille attendue), le Rappel vaut `— (Contrôle)`."

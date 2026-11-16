@@ -55,7 +55,10 @@ def render_tab_import() -> None:
                 }
             )
 
-    with st.expander(f"Contrôle de complétude ({ready_count}/{len(IMPORT_ORDER)} fichiers fournis)", expanded=True):
+    with st.expander(
+        f"Contrôle de complétude ({ready_count}/{len(IMPORT_ORDER)} fichiers fournis)",
+        expanded=True,
+    ):
         st.dataframe(pd.DataFrame(diag_rows), width="stretch", hide_index=True)
 
     col_btn, col_info = st.columns([1, 2])
@@ -68,11 +71,10 @@ def render_tab_import() -> None:
         )
     with col_info:
         if not can_import:
-            st.warning("Sélectionnez les 9 fichiers CSV requis pour activer l'importation.")
+            st.info("Sélectionnez les 9 fichiers CSV requis pour activer l'importation.")
 
     if trigger_import:
         try:
-            # Pré-validation structurelle avant ouverture de transaction
             parse_uploaded_csvs(files_by_name)
             with st.spinner("Exécution de la transaction PostgreSQL (résolution code_* -> id_* & UPSERT)..."):
                 report = import_csv_bundle(files_by_name)

@@ -92,7 +92,19 @@ def fetch_filter_options() -> dict[str, pd.DataFrame]:
         ORDER BY id_scenario;
         """
     )
-    return {"benchmarks": benchmarks, "modeles": modeles, "scenarios": scenarios}
+    benchmark_scenarios = query_df(
+        """
+        SELECT id_benchmark, id_scenario
+        FROM benchmark_scenario
+        ORDER BY id_benchmark, id_scenario;
+        """
+    )
+    return {
+        "benchmarks": benchmarks,
+        "modeles": modeles,
+        "scenarios": scenarios,
+        "benchmark_scenarios": benchmark_scenarios,
+    }
 
 
 @st.cache_data(ttl=120, show_spinner=False)
@@ -259,40 +271,92 @@ def fetch_scenario_matrix_kpis(
     mode_utilisation: str | None = None,
     difficultes: tuple[str, ...] | None = None,
     id_scenarios: tuple[int, ...] | None = None,
+    include_zero_exec: bool = False,
 ) -> pd.DataFrame:
-    """Agrège v_kpi_execution par couple (Modèle, Scénario) pour la heatmap."""
-    where_sql, params = _build_exec_where(
-        "ke", id_benchmark, id_modeles, mode_utilisation, difficultes, id_scenarios
-    )
-    extra = "AND ke.statut = 'terminee'" if where_sql else "WHERE ke.statut = 'terminee'"
+    """Agrège v_kpi_execution sur la grille complète (Modèle × Scénario) pour la matrice."""
+    m_clauses: list[str] = []
+    m_params: list[Any] = []
+    if id_modeles:
+        m_clauses.append("m.id_modele = ANY(%s)")
+        m_params.append(list(id_modeles))
+    if mode_utilisation and mode_utilisation != "Tous":
+        m_clauses.append("m.mode_utilisation = %s")
+        m_params.append(mode_utilisation)
+    if not include_zero_exec and not id_modeles:
+        m_clauses.append(
+            "EXISTS (SELECT 1 FROM execution e WHERE e.id_modele = m.id_modele AND e.statut = 'terminee')"
+        )
+    m_where = ("WHERE " + " AND ".join(m_clauses)) if m_clauses else ""
+
+    s_clauses: list[str] = []
+    s_params: list[Any] = []
+    if id_benchmark is not None:
+        s_clauses.append(
+            "EXISTS (SELECT 1 FROM benchmark_scenario bs WHERE bs.id_scenario = s.id_scenario AND bs.id_benchmark = %s)"
+        )
+        s_params.append(id_benchmark)
+    if difficultes:
+        s_clauses.append("s.difficulte = ANY(%s)")
+        s_params.append(list(difficultes))
+    if id_scenarios:
+        s_clauses.append("s.id_scenario = ANY(%s)")
+        s_params.append(list(id_scenarios))
+    s_where = ("WHERE " + " AND ".join(s_clauses)) if s_clauses else ""
+
     sql = f"""
-    WITH agg AS (
+    WITH occ_counts AS (
+        SELECT id_scenario, COUNT(*)::INTEGER AS nb_attendus
+        FROM occurrence_attendue
+        GROUP BY id_scenario
+    ),
+    active_models AS (
+        SELECT m.id_modele, m.nom_modele || ' ' || m.version AS modele_label, m.editeur
+        FROM modele m
+        {m_where}
+    ),
+    active_scenarios AS (
         SELECT
-            ke.id_modele,
-            ke.nom_modele || ' ' || ke.modele_version AS modele_label,
-            ke.editeur,
-            ke.id_scenario,
-            ke.scenario_nom || ' v' || ke.scenario_version AS scenario_label,
-            ke.difficulte,
-            MAX(ke.nb_attendus)::INTEGER AS nb_attendus,
-            COUNT(*)::INTEGER            AS nb_runs,
-            SUM(ke.vp)::INTEGER          AS sum_vp,
-            SUM(ke.fp)::INTEGER          AS sum_fp,
-            SUM(ke.fn)::INTEGER          AS sum_fn
-        FROM v_kpi_execution ke
-        {where_sql}
-        {extra}
+            s.id_scenario,
+            s.nom || ' v' || s.version AS scenario_label,
+            s.difficulte,
+            COALESCE(oc.nb_attendus, 0)::INTEGER AS nb_attendus
+        FROM scenario s
+        LEFT JOIN occ_counts oc ON oc.id_scenario = s.id_scenario
+        {s_where}
+    ),
+    agg AS (
+        SELECT
+            am.id_modele,
+            am.modele_label,
+            am.editeur,
+            sc.id_scenario,
+            sc.scenario_label,
+            sc.difficulte,
+            sc.nb_attendus,
+            COUNT(ke.id_execution)::INTEGER  AS nb_runs,
+            COALESCE(SUM(ke.vp), 0)::INTEGER AS sum_vp,
+            COALESCE(SUM(ke.fp), 0)::INTEGER AS sum_fp,
+            COALESCE(SUM(ke.fn), 0)::INTEGER AS sum_fn
+        FROM active_models am
+        CROSS JOIN active_scenarios sc
+        LEFT JOIN v_kpi_execution ke
+            ON ke.id_modele = am.id_modele
+           AND ke.id_scenario = sc.id_scenario
+           AND ke.statut = 'terminee'
         GROUP BY
-            ke.id_modele, ke.nom_modele, ke.modele_version, ke.editeur,
-            ke.id_scenario, ke.scenario_nom, ke.scenario_version, ke.difficulte
+            am.id_modele, am.modele_label, am.editeur,
+            sc.id_scenario, sc.scenario_label, sc.difficulte, sc.nb_attendus
     )
     SELECT
         agg.*,
-        ROUND((2.0 * agg.sum_vp) / NULLIF(2 * agg.sum_vp + agg.sum_fp + agg.sum_fn, 0), 6) AS f1_score
+        CASE
+            WHEN agg.nb_runs > 0 THEN ROUND((2.0 * agg.sum_vp) / NULLIF(2 * agg.sum_vp + agg.sum_fp + agg.sum_fn, 0), 6)
+            ELSE NULL
+        END AS f1_score
     FROM agg
     ORDER BY agg.id_scenario, agg.modele_label;
     """
-    return query_df(sql, tuple(params))
+    return query_df(sql, tuple(m_params + s_params))
 
 
 @st.cache_data(ttl=120, show_spinner=False)
