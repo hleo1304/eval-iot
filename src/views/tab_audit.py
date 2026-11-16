@@ -1,7 +1,8 @@
-"""Onglet 3 : Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves)."""
+"""Onglet 3 : Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves — Zéro emoji)."""
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 import pandas as pd
@@ -17,6 +18,7 @@ from src.queries import (
     update_detection_occurrences,
     update_proof_statuses,
 )
+from src.ui.logos import get_provider_logo_html
 from src.ui.theme import render_kpi_card, render_section_title
 
 FP_LABEL = "NULL — Faux Positif (aucune occurrence)"
@@ -30,11 +32,11 @@ def _safe_int(val: Any, default: int = 0) -> int:
 
 def render_tab_audit() -> None:
     """Affiche les tableaux d'audit en lecture seule (st.dataframe) et les contrôles de correction."""
-    render_section_title("Audit & Correction manuelle des détections et preuves")
+    render_section_title("Audit & Correction manuelle des détections et preuves", icon="shield")
 
     df_execs = fetch_audit_executions()
     if df_execs.empty:
-        st.info("Aucune exécution disponible en base. Importez les CSV dans **📥 Import CSV**.")
+        st.info("Aucune exécution disponible en base. Importez les CSV dans l'onglet Import CSV.")
         return
 
     if st.session_state.get("audit_flash_success"):
@@ -82,7 +84,7 @@ def render_tab_audit() -> None:
             else f"Statut={row['statut']}"
         )
         return (
-            f"#{_safe_int(row['id_execution'])} | {row['modele_label']} → {row['scenario_label']} "
+            f"#{_safe_int(row['id_execution'])} | {row['modele_label']} -> {row['scenario_label']} "
             f"[{row['statut']}] ({f1_txt} · {_safe_int(row['nb_detections_totales'])} dét.)"
         )
 
@@ -98,6 +100,23 @@ def render_tab_audit() -> None:
 
     exec_row = filtered[filtered["id_execution"] == selected_exec_id].iloc[0]
     id_scenario = _safe_int(exec_row["id_scenario"])
+
+    # Fiche modèle avec logo vectoriel SVG de l'exécution auditée
+    logo_html = get_provider_logo_html(str(exec_row["editeur"]), size=22)
+    st.markdown(
+        f"""
+        <div class="aa-focus-strip" style="margin-top:0.2rem;">
+            {logo_html}
+            <span style="font-weight:700;font-size:0.9rem;color:#18181B;">
+                Exécution #{_safe_int(exec_row['id_execution'])} · {html.escape(str(exec_row['modele_label']))}
+            </span>
+            <span style="color:#52525B;font-size:0.84rem;">
+                ({html.escape(str(exec_row['editeur']))}) — Scénario : <b>{html.escape(str(exec_row['scenario_label']))}</b> [{html.escape(str(exec_row['difficulte']))}]
+            </span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     # Rappel synthétique de l'exécution auditée
     m1, m2, m3, m4 = st.columns(4)
@@ -125,9 +144,9 @@ def render_tab_audit() -> None:
         )
 
     # ========================================================================
-    # Bloc A : Qualification des détections (VP ↔ FP) — st.dataframe lecture seule
+    # Bloc A : Qualification des détections (VP / FP) — st.dataframe lecture seule
     # ========================================================================
-    render_section_title("1. Qualification des détections (VP ↔ FP) — Protégé par Trigger PL/pgSQL")
+    render_section_title("1. Qualification des détections (VP / FP) — Protégé par Trigger PL/pgSQL", icon="sliders")
 
     df_dets = fetch_execution_detections(selected_exec_id)
     df_occs_scen = fetch_occurrence_choices(id_scenario)
@@ -174,9 +193,9 @@ def render_tab_audit() -> None:
             )
         st.dataframe(pd.DataFrame(det_rows), width="stretch", hide_index=True)
 
-        with st.expander("✏️ Modifier l'occurrence associée d'une détection (ou tester le Trigger PL/pgSQL)"):
+        with st.expander(":material/edit_note: Modifier l'occurrence associée d'une détection (ou tester le Trigger PL/pgSQL)"):
             demo_trigger = st.toggle(
-                "🧪 Mode test Trigger (piège en diamant) : afficher les occurrences de TOUS les scénarios",
+                ":material/science: Mode test Trigger (piège en diamant) : afficher les occurrences de TOUS les scénarios",
                 value=False,
                 help="Permet de tenter volontairement une association inter-scénarios afin de vérifier le blocage par trg_check_detection_scenario (ERRCODE 23514).",
             )
@@ -223,7 +242,7 @@ def render_tab_audit() -> None:
             with c_btn:
                 st.markdown("<div style='height: 1.7rem;'></div>", unsafe_allow_html=True)
                 save_det = st.button(
-                    "💾 Enregistrer",
+                    ":material/save: Enregistrer",
                     type="primary",
                     key=f"btn_save_det_{selected_exec_id}",
                 )
@@ -243,7 +262,7 @@ def render_tab_audit() -> None:
     # ========================================================================
     # Bloc B : Validation des Preuves (RG-08) — st.dataframe lecture seule
     # ========================================================================
-    render_section_title("2. Validation des preuves techniques (RG-08 — n'altère pas le score F1)")
+    render_section_title("2. Validation des preuves techniques (RG-08 — n'altère pas le score F1)", icon="check_circle")
     df_proofs = fetch_detection_proofs(selected_exec_id)
     if df_proofs.empty:
         st.info("Aucune preuve technique enregistrée pour les détections de cette exécution.")
@@ -267,7 +286,7 @@ def render_tab_audit() -> None:
             )
         st.dataframe(pd.DataFrame(proof_rows), width="stretch", hide_index=True)
 
-        with st.expander("✏️ Modifier le statut de validation d'une preuve (RG-08)"):
+        with st.expander(":material/verified: Modifier le statut de validation d'une preuve (RG-08)"):
             proof_choices_map = {
                 _safe_int(r["id_preuve"]): (
                     f"Preuve #{_safe_int(r['id_preuve'])} (Dét. #{_safe_int(r['id_detection'])}) — "
@@ -297,7 +316,7 @@ def render_tab_audit() -> None:
             with p_c3:
                 st.markdown("<div style='height: 1.7rem;'></div>", unsafe_allow_html=True)
                 save_proof = st.button(
-                    "💾 Valider",
+                    ":material/check_circle: Valider",
                     type="primary",
                     key=f"btn_save_proof_{selected_exec_id}",
                 )

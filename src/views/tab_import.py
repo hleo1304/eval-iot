@@ -1,4 +1,4 @@
-"""Onglet 2 : Importation transactionnelle multi-CSV en mémoire."""
+"""Onglet 2 : Importation transactionnelle multi-CSV en mémoire (Zéro emoji)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from src.ui.theme import render_section_title
 
 def render_tab_import() -> None:
     """Affiche l'interface d'upload en mémoire et d'import transactionnel."""
-    render_section_title("Importation transactionnelle des données client (CSV)")
+    render_section_title("Importation transactionnelle des données client (CSV)", icon="database")
     st.caption(
         "Confidentialité RGPD/Client : les fichiers CSV sont lus exclusivement en mémoire "
         "et insérés dans une transaction PostgreSQL atomique (aucun fichier écrit sur disque ou Git)."
@@ -56,7 +56,7 @@ def render_tab_import() -> None:
             )
 
     with st.expander(
-        f"Contrôle de complétude ({ready_count}/{len(IMPORT_ORDER)} fichiers fournis)",
+        f":material/checklist: Contrôle de complétude ({ready_count}/{len(IMPORT_ORDER)} fichiers fournis)",
         expanded=True,
     ):
         st.dataframe(pd.DataFrame(diag_rows), width="stretch", hide_index=True)
@@ -65,7 +65,7 @@ def render_tab_import() -> None:
     with col_btn:
         can_import = ready_count == len(IMPORT_ORDER)
         trigger_import = st.button(
-            "🚀 Importer en base (Transaction atomique)",
+            ":material/cloud_upload: Importer en base (Transaction atomique)",
             type="primary",
             disabled=not can_import,
         )

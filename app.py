@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-import html
 import streamlit as st
 
 from src.db import check_db_health, get_db_environment_info
 from src.queries import fetch_db_counts, fetch_filter_options
-from src.ui.theme import inject_aa_theme, render_badge
+from src.ui.logos import get_lucide_svg
+from src.ui.theme import inject_aa_theme, render_badge, render_sync_badge
 from src.views.tab_audit import render_tab_audit
 from src.views.tab_import import render_tab_import
 from src.views.tab_kpi import render_tab_kpi
 
 st.set_page_config(
     page_title="Eval-IoT | Évaluation de modèles IA",
-    page_icon="🛡️",
+    page_icon=":material/shield_lock:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -24,14 +24,18 @@ inject_aa_theme()
 env_info = get_db_environment_info()
 db_ok, db_msg, _ = check_db_health()
 
-# En-tête stylisé inspiré d'Artificial Analysis
+# En-tête éditorial inspiré d'Artificial Analysis (zéro emoji, icône vectorielle Lucide)
 env_badge = render_badge(env_info["mode"], "purple" if db_ok else "danger")
-health_badge = render_badge("PostgreSQL 16 connecté" if db_ok else "Schéma non prêt", "mint" if db_ok else "danger")
+health_badge = render_badge(
+    "PostgreSQL 16 connecté" if db_ok else "Schéma non prêt",
+    "mint" if db_ok else "danger",
+)
+hero_icon = get_lucide_svg("shield", size=22, color="#4F46E5")
 st.markdown(
     f"""
     <div class="aa-hero">
         <div>
-            <h1 class="aa-hero-title">Eval-IoT — Benchmark Cybersécurité IoT par LLM</h1>
+            <h1 class="aa-hero-title">{hero_icon}<span>Eval-IoT — Benchmark Cybersécurité IoT par LLM</span></h1>
             <div class="aa-hero-sub">
                 Analyse dynamique depuis vues PostgreSQL 16 (RG-01 à RG-08 · Micro-moyenne · Tarifs historiques)
             </div>
@@ -47,9 +51,9 @@ st.markdown(
 
 # Sidebar : état base + filtres analytiques globaux
 with st.sidebar:
-    st.markdown("### 🔌 Connexion & État Base")
-    st.caption(f"Cible : `{html.escape(env_info['host'])}` / `{html.escape(env_info['dbname'])}`")
+    st.markdown("### :material/database: Connexion & État Base")
     if db_ok:
+        render_sync_badge("Base Neon synchronisée • PostgreSQL 16")
         counts = fetch_db_counts()
         c_a, c_b = st.columns(2)
         c_a.metric("Modèles", counts.get("modeles", 0))
@@ -64,11 +68,11 @@ with st.sidebar:
         st.error(db_msg)
 
     st.divider()
-    st.markdown("### 🎛️ Filtres Dashboard KPI")
+    st.markdown("### :material/tune: Filtres Dashboard KPI")
 
     filters: dict[str, object] = {
         "id_benchmark": None,
-        "benchmark_label": "Tous les scénarios (dédupliqués)",
+        "benchmark_label": "Tous les scénarios uniques",
         "id_modeles": None,
         "mode_utilisation": "Tous",
         "difficultes": None,
@@ -81,7 +85,7 @@ with st.sidebar:
         opts = fetch_filter_options()
         df_b = opts["benchmarks"]
         bench_choices: list[tuple[int | None, str]] = [
-            (None, "Tous les scénarios (dédupliqués)"),
+            (None, "Tous les scénarios uniques"),
             *[(int(r["id_benchmark"]), str(r["label"])) for _, r in df_b.iterrows()],
         ]
 
@@ -97,11 +101,34 @@ with st.sidebar:
         df_m = opts["modeles"]
         if not df_m.empty:
             model_map = {int(r["id_modele"]): str(r["label"]) for _, r in df_m.iterrows()}
+            # Gestion du clic direct sur un modèle dans les graphiques (avant instanciation du multiselect)
+            toggled_model = st.session_state.pop("_toggle_focus_model", None)
+            if toggled_model is not None:
+                target_mid: int | None = None
+                if isinstance(toggled_model, int) and toggled_model in model_map:
+                    target_mid = toggled_model
+                else:
+                    toggled_str = str(toggled_model).strip()
+                    for mid, lbl in model_map.items():
+                        short_lbl = lbl.split(" (")[0].strip()
+                        if toggled_str in (str(mid), lbl, short_lbl):
+                            target_mid = mid
+                            break
+                if target_mid is not None:
+                    current_sel = list(st.session_state.get("focus_models_select", []))
+                    if target_mid in current_sel:
+                        current_sel.remove(target_mid)
+                    else:
+                        current_sel.append(target_mid)
+                    st.session_state["focus_models_select"] = current_sel
+
             sel_models = st.multiselect(
-                "Modèles",
+                "Modèles (Focus comparatif)",
                 options=list(model_map.keys()),
                 format_func=lambda mid: model_map[mid],
-                placeholder="Tous les modèles",
+                key="focus_models_select",
+                placeholder="Tous les modèles (aucun focus)",
+                help="Active le mode Focus comparatif : affiche les KPI et le classement (#rang / total) de la sélection en haut et met en valeur ces modèles (opacité 100 % vs 22 %) dans tous les graphiques. Astuce : cliquez directement sur une barre ou un point dans un graphique pour activer/désactiver le focus sur ce modèle.",
             )
             filters["id_modeles"] = tuple(sel_models) if sel_models else None
 
@@ -155,9 +182,13 @@ with st.sidebar:
 if not db_ok:
     st.stop()
 
-# Ordre des onglets validé : Dashboard KPI en premier par défaut -> Import CSV -> Audit & Correction
+# Onglets avec icônes Google Material Symbols (zéro emoji Unicode)
 tab_kpi, tab_import, tab_audit = st.tabs(
-    ["📊 Dashboard KPI", "📥 Import CSV", "🔍 Audit & Correction"]
+    [
+        ":material/analytics: Dashboard KPI",
+        ":material/upload_file: Import CSV",
+        ":material/fact_check: Audit & Correction",
+    ]
 )
 
 with tab_kpi:

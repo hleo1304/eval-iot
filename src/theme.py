@@ -1,4 +1,4 @@
-"""Point d'entrée de compatibilité vers src.ui.theme (Design System Artificial Analysis Light)."""
+"""Point d'entrée de compatibilité vers src.ui.theme."""
 
 from src.ui.theme import (
     AA_PALETTE,
@@ -11,8 +11,11 @@ from src.ui.theme import (
     get_provider_color,
     inject_aa_theme,
     render_badge,
+    render_chart_caption,
+    render_focus_model_banner,
     render_kpi_card,
     render_section_title,
+    render_sync_badge,
 )
 
 __all__ = [
@@ -26,6 +29,9 @@ __all__ = [
     "get_provider_color",
     "inject_aa_theme",
     "render_badge",
+    "render_chart_caption",
+    "render_focus_model_banner",
     "render_kpi_card",
     "render_section_title",
+    "render_sync_badge",
 ]

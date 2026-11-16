@@ -6,8 +6,8 @@ toolbarMode = "minimal"
 
 [theme]
 base = "light"
-primaryColor = "#741A66"
+primaryColor = "#4F46E5"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F5F5F5"
-textColor = "#000000"
+textColor = "#18181B"
 font = "sans serif"
