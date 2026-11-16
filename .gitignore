@@ -6,6 +6,7 @@
 .env
 .env.*
 .streamlit/secrets.toml
+GUIDE_GROUPE.txt
 
 # Environnements virtuels Python
 .venv/
