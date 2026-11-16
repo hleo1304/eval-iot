@@ -1,4 +1,4 @@
-"""Onglet 3 : Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves — Zéro emoji)."""
+"""Onglet 3 : Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves : Zéro emoji)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from src.queries import (
 from src.ui.logos import get_provider_logo_html
 from src.ui.theme import render_kpi_card, render_section_title
 
-FP_LABEL = "NULL — Faux Positif (aucune occurrence)"
+FP_LABEL = "NULL : Faux Positif (aucune occurrence)"
 
 
 def _safe_int(val: Any, default: int = 0) -> int:
@@ -111,7 +111,7 @@ def render_tab_audit() -> None:
                 Exécution #{_safe_int(exec_row['id_execution'])} · {html.escape(str(exec_row['modele_label']))}
             </span>
             <span style="color:#52525B;font-size:0.84rem;">
-                ({html.escape(str(exec_row['editeur']))}) — Scénario : <b>{html.escape(str(exec_row['scenario_label']))}</b> [{html.escape(str(exec_row['difficulte']))}]
+                ({html.escape(str(exec_row['editeur']))}) - Scénario : <b>{html.escape(str(exec_row['scenario_label']))}</b> [{html.escape(str(exec_row['difficulte']))}]
             </span>
         </div>
         """,
@@ -126,12 +126,12 @@ def render_tab_audit() -> None:
         vp_txt = (
             f"{_safe_int(exec_row['vp'])}/{_safe_int(exec_row['nb_attendus'])}"
             if pd.notna(exec_row["vp"])
-            else "—"
+            else "-"
         )
-        fp_sub = f"FP={_safe_int(exec_row['fp'])}" if pd.notna(exec_row["fp"]) else "FP=—"
+        fp_sub = f"FP={_safe_int(exec_row['fp'])}" if pd.notna(exec_row["fp"]) else "FP=-"
         render_kpi_card("VP / Attendus", vp_txt, subtitle=fp_sub)
     with m3:
-        f1_txt = f"{float(exec_row['f1_score']) * 100:.1f}%" if pd.notna(exec_row["f1_score"]) else "—"
+        f1_txt = f"{float(exec_row['f1_score']) * 100:.1f}%" if pd.notna(exec_row["f1_score"]) else "-"
         render_kpi_card("Score F1 actuel", f1_txt, subtitle="Recalculé dynamiquement par SQL")
     with m4:
         nb_fp_conf = _safe_int(exec_row["nb_fp_confirmes"])
@@ -144,9 +144,9 @@ def render_tab_audit() -> None:
         )
 
     # ========================================================================
-    # Bloc A : Qualification des détections (VP / FP) — st.dataframe lecture seule
+    # Bloc A : Qualification des détections (VP / FP) : st.dataframe lecture seule
     # ========================================================================
-    render_section_title("1. Qualification des détections (VP / FP) — Protégé par Trigger PL/pgSQL", icon="sliders")
+    render_section_title("1. Qualification des détections (VP / FP) : Protégé par Trigger PL/pgSQL", icon="sliders")
 
     df_dets = fetch_execution_detections(selected_exec_id)
     df_occs_scen = fetch_occurrence_choices(id_scenario)
@@ -155,7 +155,7 @@ def render_tab_audit() -> None:
     for _, o_row in df_occs_scen.iterrows():
         oid = _safe_int(o_row["id_occurrence"])
         occ_id_to_label_scen[oid] = (
-            f"#{oid} · {o_row['emplacement_libelle']} — {o_row['vuln_nom']} ({o_row['severite']})"
+            f"#{oid} · {o_row['emplacement_libelle']} - {o_row['vuln_nom']} ({o_row['severite']})"
         )
 
     if df_dets.empty:
@@ -171,7 +171,7 @@ def render_tab_audit() -> None:
                 oid = _safe_int(occ_val)
                 occ_str = occ_id_to_label_scen.get(
                     oid,
-                    f"#{oid} · {r.get('emplacement_attendu') or ''} — {r.get('vulnerabilite_attendue') or ''}",
+                    f"#{oid} · {r.get('emplacement_attendu') or ''} - {r.get('vulnerabilite_attendue') or ''}",
                 )
             else:
                 occ_str = FP_LABEL
@@ -195,7 +195,7 @@ def render_tab_audit() -> None:
 
         with st.expander(":material/edit_note: Modifier l'occurrence associée d'une détection (ou tester le Trigger PL/pgSQL)"):
             demo_trigger = st.toggle(
-                ":material/science: Mode test Trigger (piège en diamant) : afficher les occurrences de TOUS les scénarios",
+                ":material/science: Mode test Trigger PL/pgSQL : afficher les occurrences de tous les scénarios",
                 value=False,
                 help="Permet de tenter volontairement une association inter-scénarios afin de vérifier le blocage par trg_check_detection_scenario (ERRCODE 23514).",
             )
@@ -205,12 +205,12 @@ def render_tab_audit() -> None:
                 oid = _safe_int(o_row["id_occurrence"])
                 prefix = f"[S:{o_row['scenario_label']}] " if demo_trigger else ""
                 occ_choices_map[oid] = (
-                    f"#{oid} · {prefix}{o_row['emplacement_libelle']} — {o_row['vuln_nom']} ({o_row['severite']})"
+                    f"#{oid} · {prefix}{o_row['emplacement_libelle']} - {o_row['vuln_nom']} ({o_row['severite']})"
                 )
 
             det_choices_map = {
                 _safe_int(r["id_detection"]): (
-                    f"Détection #{_safe_int(r['id_detection'])} [{r['qualification']}] — "
+                    f"Détection #{_safe_int(r['id_detection'])} [{r['qualification']}] - "
                     f"{r['emplacement_signale']} ({r['probleme_signale']})"
                 )
                 for _, r in df_dets.iterrows()
@@ -257,12 +257,12 @@ def render_tab_audit() -> None:
                         )
                         st.rerun()
                     except psycopg.Error as exc:
-                        st.error("Rejet PostgreSQL (intégrité métier préservée) — " + translate_db_error(exc))
+                        st.error("Rejet PostgreSQL (intégrité métier préservée) : " + translate_db_error(exc))
 
     # ========================================================================
-    # Bloc B : Validation des Preuves (RG-08) — st.dataframe lecture seule
+    # Bloc B : Validation des Preuves (RG-08) : st.dataframe lecture seule
     # ========================================================================
-    render_section_title("2. Validation des preuves techniques (RG-08 — n'altère pas le score F1)", icon="check_circle")
+    render_section_title("2. Validation des preuves techniques (RG-08 : n'altère pas le score F1)", icon="check_circle")
     df_proofs = fetch_detection_proofs(selected_exec_id)
     if df_proofs.empty:
         st.info("Aucune preuve technique enregistrée pour les détections de cette exécution.")
@@ -270,18 +270,18 @@ def render_tab_audit() -> None:
         proof_rows: list[dict[str, Any]] = []
         for _, p_row in df_proofs.iterrows():
             ts_val = p_row["horodatage"]
-            ts_str = pd.Timestamp(ts_val).strftime("%Y-%m-%d %H:%M:%S") if pd.notna(ts_val) else "—"
+            ts_str = pd.Timestamp(ts_val).strftime("%Y-%m-%d %H:%M:%S") if pd.notna(ts_val) else "-"
             proof_rows.append(
                 {
                     "ID Preuve": _safe_int(p_row["id_preuve"]),
                     "ID Dét.": _safe_int(p_row["id_detection"]),
+                    "Statut": str(p_row["statut_validation"]),
                     "Emplacement": str(p_row["emplacement_signale"]),
                     "Problème": str(p_row["probleme_signale"]),
                     "Outil": str(p_row["outil"]),
                     "Commande": str(p_row["commande"]),
                     "Résultat observé": str(p_row["resultat"]),
                     "Horodatage": ts_str,
-                    "Statut validation": str(p_row["statut_validation"]),
                 }
             )
         st.dataframe(pd.DataFrame(proof_rows), width="stretch", hide_index=True)
@@ -289,7 +289,7 @@ def render_tab_audit() -> None:
         with st.expander(":material/verified: Modifier le statut de validation d'une preuve (RG-08)"):
             proof_choices_map = {
                 _safe_int(r["id_preuve"]): (
-                    f"Preuve #{_safe_int(r['id_preuve'])} (Dét. #{_safe_int(r['id_detection'])}) — "
+                    f"Preuve #{_safe_int(r['id_preuve'])} (Dét. #{_safe_int(r['id_detection'])}) - "
                     f"{r['outil']} [{r['statut_validation']}]"
                 )
                 for _, r in df_proofs.iterrows()
@@ -331,4 +331,4 @@ def render_tab_audit() -> None:
                         )
                         st.rerun()
                     except psycopg.Error as exc:
-                        st.error("Erreur PostgreSQL — " + translate_db_error(exc))
+                        st.error("Erreur PostgreSQL : " + translate_db_error(exc))
