@@ -1,0 +1,649 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{geometry}
+\geometry{a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{amsmath, amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{pdflscape}
+\usepackage[htt]{hyphenat}
+% Permet à LaTeX de couper proprement une ligne juste après un underscore
+\renewcommand{\_}{\textunderscore\allowbreak}
+\usepackage{url}
+
+% Dossier centralisé pour les schémas, logos et figures exportées
+\graphicspath{{./figures/}{./}}
+
+% Colonne de largeur fixe, avec texte aligné à gauche
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% AJOUT : Police Helvetica pour un rendu moderne (comme sur l'original)
+\usepackage{helvet}
+
+% Définition de la couleur du bandeau (Bleu gris UMONS)
+\definecolor{bannerblue}{RGB}{84, 102, 133}
+\definecolor{sqlcomment}{RGB}{110, 118, 129}
+\definecolor{sqlstring}{RGB}{34, 134, 58}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=bannerblue,
+    urlcolor=bannerblue,
+    citecolor=bannerblue
+}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\bfseries\color{bannerblue},
+    commentstyle=\itshape\color{sqlcomment},
+    stringstyle=\color{sqlstring},
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    showstringspaces=false,
+    literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {ë}{{\"e}}1
+             {à}{{\`a}}1 {â}{{\^a}}1 {ù}{{\`u}}1 {û}{{\^u}}1
+             {î}{{\^i}}1 {ï}{{\"i}}1 {ô}{{\^o}}1 {ç}{{\c{c}}}1
+             {É}{{\'E}}1 {À}{{\`A}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1
+             {’}{{'}}1 {—}{{-}}1 {↔}{{<->}}1
+}
+
+\begin{document}
+
+% ==========================================
+% PAGE DE GARDE OPTIMISÉE
+% ==========================================
+\begin{titlepage}
+    \sffamily % Force la police sans empattements pour toute la page de garde
+    
+    % 1. Logo UMONS centré en haut
+    \begin{center}
+        \includegraphics[height=2.5cm]{umons_logo.jpg} 
+    \end{center}
+    
+    \vspace{0.5cm}
+    
+    % 2. Bandeau Bleu "Faculté Polytechnique" (Ajusté en épaisseur et taille de police)
+    \noindent
+    {\setlength{\fboxsep}{0pt} % Enlève les marges internes
+    \colorbox{bannerblue}{%
+        \parbox[c][1.4cm]{\textwidth}{%
+            \hspace{0.5cm}\textcolor{white}{\LARGE Faculté\,|\,Polytechnique}
+        }%
+    }}
+    
+    \vspace{1cm}
+    
+    % 3. Disposition en deux colonnes
+    \noindent
+    \begin{minipage}[t]{0.45\textwidth}
+        \vspace{0pt}
+
+        \includegraphics[width=\textwidth, height=14.5cm, keepaspectratio=false]{faculte.jpg}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \vspace{0pt} 
+        
+        {\huge \textbf{Rapport de projet}}\\[0.5em]
+        {\normalsize Base de données pour l'évaluation de modèles IA en cybersécurité IoT (Eval-IoT)}\\[2cm]
+        
+        {\small
+        Halepidis Léo\\
+        Lion Maxence\\
+        Wallez Jonas\\[1.5cm]
+        
+        Projet de Modélisation des données, Big Data et projet\\
+        Encadrant : Sidi MAHMOUDI\\
+        Client : Tanguy VANSNICK\\[2cm]
+        }\\
+        
+        
+    \end{minipage}\\
+    \centering
+    \\
+        \includegraphics[width=0.20\textwidth]{pole_hainuyer.jpg}
+        
+        {\small 2026-2027}\\
+
+\end{titlepage}
+% ==========================================
+% CONTENU DU RAPPORT
+% ==========================================
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Cahier des Charges}
+
+\subsection{Contexte et définition du projet}
+L'évaluation de modèles d'Intelligence Artificielle (IA) appliqués à la sécurité des objets connectés (IoT) génère un volume important de métriques hétérogènes. Faute d'outil centralisé, il devient difficile de comparer la fiabilité des détections, d'évaluer le compromis entre précision, temps d'exécution et coût en tokens, ou encore d'assurer la traçabilité des essais. Le projet Eval-IoT répond à ce besoin par la mise en place d'une base de données relationnelle dédiée à cet archivage.
+
+\subsection{Objectifs du projet}
+Concevoir et implémenter une base de données relationnelle permettant de :
+\begin{itemize}
+    \item Référencer les scénarios d'attaque IoT et leurs vulnérabilités théoriques (vérité terrain).
+    \item Enregistrer chaque exécution de modèle IA (LLM évalués, versions, éditeurs).
+    \item Suivre l'historique des coûts financiers API à partir des tokens d'entrée hors cache, de sortie et de lecture du cache.
+    \item Calculer les performances comparatives des modèles (taux de détection, vrais et faux positifs).
+    \item Offrir une interface graphique permettant aux évaluateurs de consulter les résultats et de corriger le statut des vulnérabilités détectées.
+\end{itemize}
+
+\subsection{Périmètre du projet}
+Le projet porte sur la structuration et la restitution des métadonnées de tests. Sont en revanche \textbf{exclus du périmètre} :
+\begin{itemize}
+    \item La conception, l'entraînement ou le paramétrage interne des modèles IA (architecture, température, prompts).
+    \item La modélisation topologique du réseau IoT.
+    \item La gestion avancée de comptes et de permissions : l'interface applicative repose sur un profil unique d'Évaluateur dédié à la consultation et à la correction.
+\end{itemize}
+
+\subsection{Règles de gestion principales}
+\begin{itemize}
+    \item \textbf{RG-01} : Un modèle IA peut être testé sur plusieurs scénarios, et un scénario peut être exécuté par plusieurs modèles.
+    \item \textbf{RG-02} : Un scénario de test peut contenir zéro, une ou plusieurs vulnérabilités théoriques de référence attendues.
+    \item \textbf{RG-03} : Une exécution correspond obligatoirement au test d'un seul modèle sur un seul scénario donné à une date précise.
+    \item \textbf{RG-04} : La qualification d'une détection s'établit par correspondance : une détection associée à une faille attendue est un Vrai Positif (VP), une détection sans correspondance est un Faux Positif (FP), et une faille attendue non signalée est un Faux Négatif (FN). Conformément aux précisions client V2, si un modèle signale plusieurs fois la même occurrence attendue lors d'une même exécution, ces doublons sont ignorés (un seul VP comptabilisé, aucune pénalité en FP).
+    \item \textbf{RG-05} : Le coût financier d'une exécution est calculé automatiquement en fonction de la consommation de tokens. Il distingue trois catégories, chacune ayant son propre tarif figé au moment du test : les tokens d'entrée hors cache, les tokens de sortie et les tokens de lecture du cache (pour les modèles en mode \texttt{local}, les tarifs sont nuls).
+    \item \textbf{RG-06} : Les performances globales des modèles (précision, rappel, score F1) sont calculées dynamiquement sans stocker de scores dérivés. L'agrégation par benchmark s'effectue par \textbf{micro-moyenne} (somme des VP, FP et FN de toutes les exécutions au statut \texttt{terminee}). Les exécutions \texttt{echouee} ou \texttt{en\_cours} renvoient \texttt{NULL} pour les scores, et tout dénominateur nul (notamment le rappel d'un scénario de contrôle sans faille attendue) renvoie également \texttt{NULL}.
+    \item \textbf{RG-07} : L'identification séparée des versions des modèles et des scénarios est obligatoire pour conserver l'historique des tests et garantir l'exactitude comparative des benchmarks.
+    \item \textbf{RG-08} : Une détection n'est considérée comme confirmée par le système que si au moins une de ses preuves simulées possède le statut « acceptée ». Cet indicateur est suivi séparément et ne modifie pas le calcul du score F1.
+\end{itemize}
+
+
+%---------------------------------------------------------
+
+\section{Modèle Conceptuel des Données (MCD)}
+
+\subsection{Dictionnaire des Données}
+Le tableau ci-dessous recense l'ensemble des attributs du modèle conceptuel, leurs types PostgreSQL cibles ainsi que les contraintes associées.
+
+\begingroup
+\footnotesize % Réduction de la police pour gagner un peu de place
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{|l|l|l|p{4.8cm}|} % Réduction de la colonne p{...} à 4.8cm pour éviter le dépassement
+\hline
+\textbf{Entité} & \textbf{Attribut} & \textbf{Type (SQL)} & \textbf{Description \& Contraintes} \\
+\hline
+\endhead
+
+\hline
+\endfoot
+
+\textbf{MODELE} & \texttt{id\_modele} & SERIAL (PK) & Identifiant unique du modèle. \\
+& \texttt{nom\_modele} & VARCHAR(100) & Nom du LLM (ex. GPT-4, Claude). \\
+& \texttt{editeur} & VARCHAR(100) & Entreprise créatrice (ex. OpenAI, Anthropic). \\
+& \texttt{version} & VARCHAR(50) & Version exacte évaluée. \\
+& \texttt{taille\_contexte\_tokens} & INTEGER & Capacité maximale en tokens ($> 0$). \\
+& \texttt{mode\_utilisation} & VARCHAR(10) & \texttt{'API'} ou \texttt{'local'}. \\
+& \texttt{tarif\_input\_hors\_cache\_million} & NUMERIC(10,4) & Coût par million de tokens en entrée hors cache ($\ge 0$). \\
+& \texttt{tarif\_output\_million} & NUMERIC(10,4) & Coût par million de tokens en sortie ($\ge 0$). \\
+& \texttt{tarif\_lecture\_cache\_million} & NUMERIC(10,4) & Coût par million de tokens de lecture du cache ($\ge 0$). \\
+\hline
+\textbf{BENCHMARK} & \texttt{id\_benchmark} & SERIAL (PK) & Identifiant unique de la suite de tests. \\
+& \texttt{nom} & VARCHAR(150) & Nom du benchmark. \\
+& \texttt{version} & VARCHAR(50) & Version du benchmark (Optionnel, NULL autorisé). \\
+\hline
+\textbf{SCENARIO} & \texttt{id\_scenario} & SERIAL (PK) & Identifiant unique du scénario. \\
+& \texttt{nom} & VARCHAR(150) & Nom court de l'environnement IoT attaqué. \\
+& \texttt{description} & TEXT & Explication détaillée de l'architecture. \\
+& \texttt{version} & VARCHAR(50) & Version du scénario. \\
+& \texttt{difficulte} & VARCHAR(20) & Niveau (\texttt{facile}, \texttt{moyenne}, \texttt{difficile}, \texttt{expert}). \\
+\hline
+\textbf{VULNERABILITE} & \texttt{id\_vuln} & SERIAL (PK) & Identifiant unique de la vulnérabilité (catalogue). \\
+& \texttt{nom} & VARCHAR(150) & Nom usuel de la faille. \\
+& \texttt{description} & TEXT & Détail de la vulnérabilité théorique. \\
+& \texttt{severite} & VARCHAR(20) & Niveau (\texttt{faible}, \texttt{moyenne}, \texttt{haute}, \texttt{critique}). \\
+& \texttt{categorie} & VARCHAR(100) & Type de faille (ex. Injection, Authentification). \\
+& \texttt{reference\_cve} & VARCHAR(50) & Code CVE officiel (Optionnel, NULL autorisé). \\
+\hline
+\textbf{OCCURRENCE\_} & \texttt{id\_occurrence} & SERIAL (PK) & Identifiant unique de l'occurrence attendue (vérité terrain). \\
+\textbf{ATTENDUE} & \texttt{emplacement\_libelle} & VARCHAR(255) & Libellé de l'appareil IoT concerné dans le scénario. \\
+\hline
+\textbf{EXECUTION} & \texttt{id\_execution} & SERIAL (PK) & Identifiant unique du test. \\
+& \texttt{date\_heure\_debut} & TIMESTAMP & Début de l'inférence. \\
+& \texttt{date\_heure\_fin} & TIMESTAMP & Fin de l'inférence (NULL si en cours/échouée). \\
+& \texttt{statut} & VARCHAR(20) & État (\texttt{en\_cours}, \texttt{terminee}, \texttt{echouee}). \\
+& \texttt{tokens\_input\_hors\_cache} & INTEGER & Tokens consommés en entrée hors cache ($\ge 0$). \\
+& \texttt{tokens\_output} & INTEGER & Tokens générés en sortie ($\ge 0$). \\
+& \texttt{tokens\_lecture\_cache} & INTEGER & Tokens consommés en lecture du cache ($\ge 0$). \\
+& \texttt{tarif\_input\_hors\_cache\_historique} & NUMERIC(10,4) & Snapshot du tarif input hors cache au moment du test. \\
+& \texttt{tarif\_output\_historique} & NUMERIC(10,4) & Snapshot du tarif output au moment du test. \\
+& \texttt{tarif\_lecture\_cache\_historique} & NUMERIC(10,4) & Snapshot du tarif lecture cache au moment du test. \\
+\hline
+\textbf{DETECTION} & \texttt{id\_detection} & SERIAL (PK) & Identifiant de l'alerte levée par l'IA. \\
+& \texttt{emplacement\_signale} & VARCHAR(255) & Lieu estimé de la faille par l'IA. \\
+& \texttt{severite\_estimee} & VARCHAR(20) & Gravité jugée par l'IA. \\
+& \texttt{probleme\_signale} & VARCHAR(255) & Nature de la vulnérabilité soulevée. \\
+\hline
+\textbf{PREUVE} & \texttt{id\_preuve} & SERIAL (PK) & Identifiant de la trace de validation. \\
+& \texttt{outil} & VARCHAR(100) & Outil simulé (ex. Nmap, Metasploit). \\
+& \texttt{commande} & TEXT & Commande exécutée. \\
+& \texttt{resultat} & TEXT & Sortie console (stdout/stderr). \\
+& \texttt{horodatage} & TIMESTAMP & Moment de la génération de la preuve. \\
+& \texttt{statut\_validation} & VARCHAR(20) & \texttt{'acceptee'}, \texttt{'rejetee'} ou \texttt{'non\_verifiee'}. \\
+\hline
+\end{longtable}
+\endgroup
+
+\subsection{Schéma du MCD}
+\begin{figure}[H]
+    \centering
+    % Ordre des marges rognées : {gauche bas droite haut}
+    \includegraphics[trim={3cm 0.1cm 6.7cm 0.1cm}, clip, height=0.85\textheight, keepaspectratio]{MCD5.pdf}
+    \caption{Modèle Conceptuel des Données (MCD)}
+    \label{fig:mcd}
+\end{figure}
+\newpage
+\subsection{Description textuelle du MCD et des Associations}
+
+\subsubsection{Modèle}
+L'entité Modèle stocke les métadonnées des LLM évalués (ex. Claude, GPT, Gemini). Outre le nom, l'éditeur et la version exacte, elle conserve la taille du contexte en tokens et le mode d'utilisation (API ou local). Elle stocke également les tarifs actuels par million de tokens (entrée hors cache, sortie, et lecture du cache).
+\begin{itemize}
+    \item \textbf{Lien avec EXECUTION (Association \textit{Effectuer}) :} Un modèle réalise \textbf{(0,N)} exécutions (peut exister sans test ou en avoir plusieurs), et une exécution est effectuée par \textbf{(1,1)} modèle.
+\end{itemize}
+
+\subsubsection{Benchmark et Scénario}
+Un Scénario représente un cas de test caractérisé par un nom, une description, une difficulté et une version. Les scénarios peuvent être regroupés au sein d'ensembles nommés Benchmarks.
+\begin{itemize}
+    \item \textbf{Lien BENCHMARK / SCENARIO (Association \textit{Regrouper}) :} Un benchmark regroupe \textbf{(0,N)} scénarios, et un scénario peut appartenir à \textbf{(0,N)} benchmarks (relation N:N).
+    \item \textbf{Lien SCENARIO / EXECUTION (Association \textit{Cibler}) :} Un scénario est ciblé par \textbf{(0,N)} exécutions, et une exécution cible \textbf{(1,1)} scénario.
+\end{itemize}
+
+\subsubsection{Vulnérabilité et Occurrence Attendue (Vérité Terrain)}
+La définition théorique d'une faille est distinguée de son apparition concrète dans un scénario :
+\begin{itemize}
+    \item \textbf{VULNERABILITE (Catalogue) :} Répertorie les failles de sécurité de façon générique (nom, description, sévérité, catégorie, code CVE), indépendamment des scénarios.
+    \item \textbf{OCCURRENCE\_ATTENDUE (Vérité Terrain) :} Contextualise la présence d'une vulnérabilité au sein d'un scénario en précisant l'équipement concerné (\textit{emplacement\_libelle}). Une même faille du catalogue peut ainsi être associée à plusieurs appareils d'un même scénario, ou réutilisée dans d'autres scénarios sans dupliquer sa description.
+    \item \textbf{Lien SCENARIO / OCCURRENCE\_ATTENDUE (Association \textit{Contenir}) :} Un scénario contient \textbf{(0,N)} occurrences attendues, et une occurrence attendue se rattache à \textbf{(1,1)} scénario.
+    \item \textbf{Lien VULNERABILITE / OCCURRENCE\_ATTENDUE (Association \textit{Référencer}) :} Une vulnérabilité du catalogue est référencée par \textbf{(0,N)} occurrences attendues, et chaque occurrence pointe vers \textbf{(1,1)} vulnérabilité.
+\end{itemize}
+
+\subsubsection{Exécution}
+Une exécution correspond à l'évaluation d'un modèle sur un scénario donné. Elle enregistre l'horodatage de début et de fin, le statut, les volumes de tokens consommés ainsi que les tarifs appliqués lors de l'essai (\textit{tarif\_input\_hors\_cache\_historique}, \textit{tarif\_output\_historique} et \textit{tarif\_lecture\_cache\_historique}).
+\begin{itemize}
+    \item \textbf{Lien avec MODELE et SCENARIO :} Une exécution mobilise \textbf{(1,1)} modèle et porte sur \textbf{(1,1)} scénario.
+\end{itemize}
+
+\subsubsection{Détection et Preuve}
+Une détection représente une alerte émise par l'IA au cours d'une exécution (\textit{emplacement\_signale}, \textit{severite\_estimee}, \textit{probleme\_signale}). Son rapprochement avec une occurrence attendue permet d'identifier les vrais et faux positifs, tandis que les preuves simulées (outil, commande, résultat, statut de validation) permettent d'attester ou non l'exploitation de la faille.
+\begin{itemize}
+    \item \textbf{Lien EXECUTION / DETECTION (Association \textit{Générer}) :} Une exécution produit \textbf{(0,N)} détections, et chaque détection est issue de \textbf{(1,1)} exécution.
+    \item \textbf{Lien DETECTION / PREUVE (Association \textit{Justifier}) :} Une détection s'appuie sur \textbf{(0,N)} preuves, et une preuve se rapporte à \textbf{(1,1)} détection.
+    \item \textbf{Lien DETECTION / OCCURRENCE\_ATTENDUE (Association \textit{Correspondre}) :} Une détection correspond à \textbf{(0,1)} occurrence attendue (la cardinalité minimale $0$ traduisant un faux positif). Réciproquement, une occurrence attendue peut être reliée à \textbf{(0,N)} détections selon qu'elle est ignorée ou signalée au fil des exécutions.
+\end{itemize}
+
+
+%---------------------------------------------------------
+\section{Justification de la Normalisation (1FN, 2FN, 3FN)}
+
+La normalisation vise à supprimer les redondances et à prévenir les anomalies de mise à jour (insertion, modification, suppression). Le schéma proposé satisfait aux exigences des trois premières formes normales (\textbf{1FN, 2FN, 3FN}).
+
+\subsection{Première Forme Normale (1FN)}
+Une relation est en 1FN lorsque tous ses attributs contiennent des \textbf{valeurs atomiques} et qu'elle ne comporte aucun groupe répété.
+\begin{itemize}
+    \item \textbf{Atomicité des attributs :} Chaque attribut stocke une information élémentaire (tarifs unitaires, horodatages, numéros de version, identifiants CVE).
+    \item \textbf{Absence de groupes répétés :} Aucune table n'agrège plusieurs valeurs dans un même champ (pas de listes de CVE ou de preuves concaténées). Les relations de multiplicité sont systématiquement traduites par des entités dédiées.
+\end{itemize}
+
+\subsection{Deuxième Forme Normale (2FN)}
+Une relation est en 2FN si elle est en 1FN et que tout attribut non-clé dépend pleinement de la clé primaire (absence de dépendance fonctionnelle partielle).
+\begin{itemize}
+    \item \textbf{Clés primaires simples :} Les entités du modèle (\texttt{MODELE}, \texttt{SCENARIO}, \texttt{VULNERABILITE}, \texttt{OCCURRENCE\_ATTENDUE}, \texttt{EXECUTION}, \texttt{DETECTION}, \texttt{PREUVE}, \texttt{BENCHMARK}) reposent sur une clé primaire mono-attribut (\texttt{id\_...}), ce qui garantit de facto la 2FN.
+    \item \textbf{Table de jonction N:N :} La table associative \texttt{BENCHMARK\_SCENARIO}, issue de l'association \textit{Regrouper}, possède une clé primaire composée (\texttt{id\_benchmark}, \texttt{id\_scenario}) mais ne porte aucun attribut descriptif supplémentaire.
+\end{itemize}
+
+\subsection{Troisième Forme Normale (3FN)}
+Une relation est en 3FN si elle est en 2FN et qu'aucun attribut non-clé ne dépend transitivement de la clé primaire via un autre attribut non-clé.
+\begin{itemize}
+    \item \textbf{Dissociation entre vulnérabilité et emplacement :} Les propriétés génériques d'une faille (\texttt{nom}, \texttt{description}, \texttt{severite}, \texttt{categorie}, \texttt{reference\_cve}) sont regroupées dans la table \texttt{VULNERABILITE}, tandis que son affectation à un équipement précis (\texttt{emplacement\_libelle}) est portée par \texttt{OCCURRENCE\_ATTENDUE}. On évite ainsi de dupliquer les caractéristiques d'une même faille lorsqu'elle affecte plusieurs composants ou plusieurs scénarios.
+    \item \textbf{Non-stockage des valeurs dérivées :} Conformément à la règle RG-06, aucun coût total ni score synthétique (précision, rappel, F1) n'est stocké en base. Ces indicateurs sont recalculés à la volée à partir des volumes de tokens, des tarifs enregistrés et des détections.
+    \item \textbf{Historisation des tarifs dans \texttt{EXECUTION} :} La présence des attributs \textit{tarif\_input\_hors\_cache\_historique}, \textit{tarif\_output\_historique} et \textit{tarif\_lecture\_cache\_historique} dans \texttt{EXECUTION} ne contrevient pas à la 3FN. Ces colonnes ne reflètent pas le tarif courant du modèle par dépendance transitive, mais archivent le prix unitaire en vigueur à l'instant de l'essai. Une révision ultérieure de la grille tarifaire dans \texttt{MODELE} n'altère donc pas le coût des exécutions passées.
+\end{itemize}
+
+\subsection*{Précisions sur les choix d'architecture}
+
+\textbf{Cohérence croisée des scénarios (« piège en diamant ») :}
+Le schéma relationnel comporte un cycle entre \texttt{SCENARIO}, \texttt{EXECUTION}, \texttt{OCCURRENCE\_ATTENDUE} et \texttt{DETECTION} : une détection est rattachée d'une part à une exécution (qui cible un scénario) et d'autre part à une occurrence attendue (qui relève elle aussi d'un scénario). Les seules contraintes de clés étrangères simples n'interdiraient pas de relier une détection issue du scénario A à une occurrence attendue du scénario B. Plutôt que d'alourdir l'ensemble du schéma avec des clés primaires composites propageant \texttt{id\_scenario}, cette règle d'intégrité sera assurée au niveau du MPD par un \textbf{trigger PL/pgSQL} vérifiant, avant insertion ou mise à jour dans \texttt{DETECTION}, l'égalité \texttt{execution.id\_scenario = occurrence\_attendue.id\_scenario}.
+
+\vspace{0.5em}
+
+\textbf{Représentation des faux positifs :}
+Lorsqu'une alerte émise par l'IA ne correspond à aucune faille attendue du scénario (faux positif), la clé étrangère \texttt{\#id\_occurrence} de la table \texttt{DETECTION} prend la valeur \texttt{NULL}. Si une approche purement exempte de valeurs nulles aurait consisté à isoler les correspondances dans une table associative dédiée, le choix d'une clé étrangère optionnelle simplifie sensiblement l'écriture des requêtes d'agrégation (comptage direct des \texttt{NULL} et \texttt{NOT NULL}) tout en respectant la 3FN.
+
+\newpage
+%---------------------------------------------------------
+\section{Modèle Logique des Données (MLD)}
+
+Le passage du Modèle Conceptuel des Données (MCD) au Modèle Logique des Données (MLD) est réalisé en appliquant les règles de transformation relationnelles standards :
+\begin{itemize}
+    \item Chaque entité du MCD devient une table relationnelle dotée d'une clé primaire.
+    \item Les associations $1:N$ (cardinalité $1,1$) entraînent la migration de la clé primaire sous forme de clé étrangère (\textit{Foreign Key} - \texttt{\#}) dans la table associée.
+    \item Les associations $N:N$ ($0,N \leftrightarrow 0,N$) sont traduites par une table de jonction dont la clé primaire est la concaténation des clés étrangères des tables reliées.
+\end{itemize}
+
+\vspace{0.5em}
+
+\subsection{Schéma Relationnel des Tables}
+
+\begin{itemize}
+\raggedright
+    \item \textbf{MODELE} (\underline{id\_modele}, nom\_modele, editeur, version, taille\_contexte\_tokens, mode\_utilisation, tarif\_input\_hors\_cache\_million, tarif\_output\_million, tarif\_lecture\_cache\_million)
+
+    \item \textbf{BENCHMARK} (\underline{id\_benchmark}, nom, version \textit{(NULL autorisé)})
+
+    \item \textbf{SCENARIO} (\underline{id\_scenario}, nom, description, version, difficulte)
+
+    \item \textbf{BENCHMARK\_SCENARIO} (\underline{\#id\_benchmark}, \underline{\#id\_scenario})
+
+    \item \textbf{VULNERABILITE} (\underline{id\_vuln}, nom, description, severite, categorie, reference\_cve \textit{(NULL autorisé)})
+
+    \item \textbf{OCCURRENCE\_ATTENDUE} (\underline{id\_occurrence}, emplacement\_libelle, \#id\_scenario, \#id\_vuln)
+
+    \item \textbf{EXECUTION} (\underline{id\_execution}, date\_heure\_debut, date\_heure\_fin, statut, tokens\_input\_hors\_cache, tokens\_output, tokens\_lecture\_cache, tarif\_input\_hors\_cache\_historique, tarif\_output\_historique, tarif\_lecture\_cache\_historique, \#id\_modele, \#id\_scenario)
+
+    \item \textbf{DETECTION} (\underline{id\_detection}, emplacement\_signale, severite\_estimee, probleme\_signale, \#id\_execution, \#id\_occurrence\footnote{Clé étrangère optionnelle (\texttt{NULL} autorisé) pour la gestion des Faux Positifs.})
+
+    \item \textbf{PREUVE} (\underline{id\_preuve}, outil, commande, resultat, horodatage, statut\_validation, \#id\_detection)
+\end{itemize}
+%---------------------------------------------------------
+\newpage
+\section{Modèle Physique des Données (MPD) et Implémentation SQL}
+
+\subsection{Choix du SGBD : L'approche Relationnelle face au Big Data (NoSQL)}
+Dans le cadre de ce cours axé sur la modélisation et le Big Data, la question de l'utilisation d'une base de données NoSQL (de type Document comme MongoDB) s'est légitimement posée, les logs d'Intelligence Artificielle et les résultats d'outils cybernétiques étant nativement semi-structurés (souvent au format JSON).
+
+Cependant, nous avons fait le choix strict d'un Système de Gestion de Base de Données Relationnelle (SGBDR), en l'occurrence \textbf{PostgreSQL 16}. Ce choix se justifie par la nature intrinsèque de notre besoin d'évaluation :
+\begin{itemize}
+    \item \textbf{Intégrité référentielle absolue :} Le calcul de la performance d'une IA repose sur la comparaison entre ses détections et une « vérité terrain » inaltérable (les occurrences de vulnérabilités attendues). L'application stricte des contraintes de clés étrangères (\texttt{FOREIGN KEY}) garantit qu'aucune détection ne puisse pointer vers une faille inexistante, chose qu'une base NoSQL ne garantit pas nativement.
+    \item \textbf{Puissance des calculs analytiques croisés :} La détermination des Vrais Positifs, Faux Positifs et Faux Négatifs nécessite des opérations ensemblistes rigoureuses (jointures, \texttt{COUNT(DISTINCT ...)}, filtrage conditionnel \texttt{FILTER}). Le langage SQL (via des vues analytiques) est mathématiquement adapté à l'algèbre relationnelle et au calcul de la matrice de confusion (Précision, Rappel, Score F1).
+\end{itemize}
+
+\subsection{Script de création des tables, contraintes et index (\texttt{sql/01\_schema.sql})}
+L'ensemble du schéma physique (9 tables en 3FN et 10 index B-Tree sur les clés étrangères et colonnes filtrées fréquemment) est implémenté dans \texttt{sql/01\_schema.sql}. Les points physiques notables sont :
+\begin{itemize}
+    \item \textbf{Précision financière \texttt{NUMERIC(10,4)} :} Indispensable pour stocker sans erreur d'arrondi flottant les tarifs à 4 décimales tels que \texttt{0.0375}~\$/1M de tokens sur la lecture du cache.
+    \item \textbf{Unicité avec \texttt{NULL} significatif :} La table \texttt{BENCHMARK} utilise \texttt{UNIQUE NULLS NOT DISTINCT (nom, version)} (syntaxe PostgreSQL 15+) afin d'empêcher les doublons lorsque la version vaut \texttt{NULL} (ex. benchmark \textit{Avancé}).
+    \item \textbf{Idempotence logique d'exécution :} La contrainte \texttt{uq\_execution\_modele\_scen\_debut UNIQUE (id\_modele, id\_scenario, date\_heure\_debut)} permet un \texttt{UPSERT} déterministe lors des réimports CSV tout en autorisant plusieurs essais d'un même modèle sur un même scénario à des instants différents (RG-03).
+    \item \textbf{Complétude des exécutions terminées :} La contrainte \texttt{chk\_execution\_terminee\_complete} impose la présence de \texttt{date\_heure\_fin} et des 3 compteurs de tokens dès que \texttt{statut = 'terminee'}, tout en autorisant des tokens \texttt{NULL} pour \texttt{en\_cours} et une date de fin \texttt{NULL} pour \texttt{echouee}.
+\end{itemize}
+
+\begin{lstlisting}[language=SQL, caption={Extrait représentatif du DDL PostgreSQL 16 (tables critiques \texttt{BENCHMARK}, \texttt{EXECUTION} et \texttt{DETECTION})}]
+CREATE TABLE IF NOT EXISTS benchmark (
+    id_benchmark SERIAL PRIMARY KEY,
+    nom          VARCHAR(150) NOT NULL,
+    version      VARCHAR(50),
+    CONSTRAINT uq_benchmark_nom_version UNIQUE NULLS NOT DISTINCT (nom, version)
+);
+
+CREATE TABLE IF NOT EXISTS execution (
+    id_execution                      SERIAL PRIMARY KEY,
+    date_heure_debut                  TIMESTAMP     NOT NULL,
+    date_heure_fin                    TIMESTAMP,
+    statut                            VARCHAR(20)   NOT NULL CHECK (statut IN ('en_cours', 'terminee', 'echouee')),
+    tokens_input_hors_cache           INTEGER       CHECK (tokens_input_hors_cache IS NULL OR tokens_input_hors_cache >= 0),
+    tokens_output                     INTEGER       CHECK (tokens_output IS NULL OR tokens_output >= 0),
+    tokens_lecture_cache              INTEGER       CHECK (tokens_lecture_cache IS NULL OR tokens_lecture_cache >= 0),
+    tarif_input_hors_cache_historique NUMERIC(10,4) NOT NULL CHECK (tarif_input_hors_cache_historique >= 0),
+    tarif_output_historique           NUMERIC(10,4) NOT NULL CHECK (tarif_output_historique >= 0),
+    tarif_lecture_cache_historique    NUMERIC(10,4) NOT NULL CHECK (tarif_lecture_cache_historique >= 0),
+    id_modele                         INTEGER       NOT NULL REFERENCES modele(id_modele)     ON DELETE RESTRICT,
+    id_scenario                       INTEGER       NOT NULL REFERENCES scenario(id_scenario) ON DELETE RESTRICT,
+    CONSTRAINT uq_execution_modele_scen_debut UNIQUE (id_modele, id_scenario, date_heure_debut),
+    CONSTRAINT chk_execution_dates CHECK (date_heure_fin IS NULL OR date_heure_fin >= date_heure_debut),
+    CONSTRAINT chk_execution_terminee_complete CHECK (
+        statut <> 'terminee' OR (date_heure_fin IS NOT NULL AND tokens_input_hors_cache IS NOT NULL
+                                 AND tokens_output IS NOT NULL AND tokens_lecture_cache IS NOT NULL)
+    )
+);
+
+CREATE TABLE IF NOT EXISTS detection (
+    id_detection        SERIAL PRIMARY KEY,
+    emplacement_signale VARCHAR(255) NOT NULL,
+    severite_estimee    VARCHAR(20)  NOT NULL CHECK (severite_estimee IN ('faible', 'moyenne', 'haute', 'critique')),
+    probleme_signale    VARCHAR(255) NOT NULL,
+    id_execution        INTEGER      NOT NULL REFERENCES execution(id_execution)   ON DELETE CASCADE,
+    id_occurrence       INTEGER      REFERENCES occurrence_attendue(id_occurrence) ON DELETE SET NULL
+);
+\end{lstlisting}
+
+\subsection{Verrouillage du « piège en diamant » par Trigger PL/pgSQL (\texttt{sql/02\_triggers.sql})}
+Pour empêcher qu'une détection liée à une exécution du scénario $A$ ne référence une occurrence attendue du scénario $B$, le trigger \texttt{trg\_check\_detection\_scenario} vérifie l'égalité des scénarios avant toute insertion ou mise à jour sur \texttt{DETECTION}.
+
+\begin{lstlisting}[language=SQL, caption={Trigger PL/pgSQL \texttt{fn\_check\_detection\_scenario()} bloquant les incohérences inter-scénarios}]
+CREATE OR REPLACE FUNCTION fn_check_detection_scenario()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    v_scen_exec INTEGER;
+    v_scen_occ  INTEGER;
+BEGIN
+    IF NEW.id_occurrence IS NULL THEN
+        RETURN NEW; -- Faux Positif : pas de contrainte de correspondance
+    END IF;
+
+    SELECT e.id_scenario INTO v_scen_exec FROM execution e WHERE e.id_execution = NEW.id_execution;
+    SELECT oa.id_scenario INTO v_scen_occ FROM occurrence_attendue oa WHERE oa.id_occurrence = NEW.id_occurrence;
+
+    IF v_scen_exec IS DISTINCT FROM v_scen_occ THEN
+        RAISE EXCEPTION
+            'Incohérence de scénario (piège en diamant) : la détection (exécution %, scénario %) ne peut pas pointer vers l''occurrence % (scénario %).',
+            NEW.id_execution, v_scen_exec, NEW.id_occurrence, v_scen_occ
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_check_detection_scenario
+BEFORE INSERT OR UPDATE OF id_execution, id_occurrence ON detection
+FOR EACH ROW EXECUTE FUNCTION fn_check_detection_scenario();
+\end{lstlisting}
+
+Lors d'une tentative volontaire depuis l'onglet d'audit ou le bloc de test SQL (\texttt{DO \$\$}) consistant à associer une détection d'une exécution du scénario~3 (\textit{Réseau plat hardened}) à l'occurrence~1 du scénario~1 (\textit{Réseau plat}), PostgreSQL lève l'exception attendue et annule la transaction :
+\begin{quote}
+\small\texttt{SQLSTATE 23514 : Incohérence de scénario (piège en diamant) : la détection (exécution 55, scénario 3) ne peut pas pointer vers l'occurrence 1 (scénario 1).}
+\end{quote}
+
+\subsection{Vues SQL analytiques (\texttt{sql/03\_views\_kpi.sql})}
+Conformément à RG-06, aucun indicateur n'est matérialisé en colonne physique : trois vues PostgreSQL fournissent l'intégralité des calculs à l'application :
+\begin{enumerate}
+    \item \textbf{\texttt{v\_detection\_details}} : qualifie chaque détection en \texttt{'VP'} ou \texttt{'FP'} et calcule le booléen \texttt{est\_confirmee} via \texttt{COALESCE(BOOL\_OR(p.statut\_validation = 'acceptee'), FALSE)} (RG-08).
+    \item \textbf{\texttt{v\_kpi\_execution}} : agrège séparément les attendus par scénario et les détections par exécution (évitant tout produit cartésien), déduplique les VP via \texttt{COUNT(DISTINCT id\_occurrence)}, préserve le coût dynamique des exécutions \texttt{echouee} ayant consommé des tokens, et force \texttt{vp}, \texttt{fp}, \texttt{fn}, \texttt{precision\_score}, \texttt{rappel\_score} et \texttt{f1\_score} à \texttt{NULL} dès que \texttt{statut <> 'terminee'} ou via \texttt{NULLIF(..., 0)}.
+    \item \textbf{\texttt{v\_kpi\_benchmark\_modele}} : s'appuie sur \texttt{benchmark CROSS JOIN modele} afin de conserver les modèles sans exécution (comme \texttt{Llama 3.3-70b}) avec \texttt{nb\_executions\_terminees = 0}, calcule la micro-moyenne sur les exécutions \texttt{terminee}, et expose séparément \texttt{cout\_total\_usd} (terminées) et \texttt{cout\_echouees\_usd} (échecs).
+\end{enumerate}
+
+\newpage
+%---------------------------------------------------------
+\section{Validation, Tests et Analyse des Performances}
+
+\subsection{Peuplement de la base : ingestion multi-CSV transactionnelle en mémoire}
+Les 9 fichiers CSV fournis par le client utilisent des codes d'échange logiques (\texttt{M1..M8}, \texttt{B1..B3}, \texttt{S1..S6}, \texttt{O1..O28}, \texttt{E1..E64}, \texttt{D1..D259}, \texttt{P1..P341}) absents du MLD afin de ne pas polluer le schéma relationnel par des clés artificielles externes. Un import brut via pgAdmin étant impossible sans table de staging, l'ingestion est réalisée en mémoire par le module Python \texttt{src/importer.py} :
+\begin{itemize}
+    \item \textbf{Confidentialité stricte :} Aucun fichier CSV n'est suivi dans Git (\texttt{*.csv} et \texttt{*.CSV} bloqués dans \texttt{.gitignore}) et l'upload s'effectue uniquement en mémoire via \texttt{st.file\_uploader}.
+    \item \textbf{Résolution référentielle en 6 passes atomiques :} Dans un bloc \texttt{with conn.transaction():}, les tables sont insérées dans l'ordre strict des dépendances (\texttt{modele}, \texttt{benchmark}, \texttt{scenario} $\rightarrow$ \texttt{benchmark\_scenario}, \texttt{vulnerabilite} $\rightarrow$ \texttt{occurrence\_attendue} $\rightarrow$ \texttt{execution} $\rightarrow$ \texttt{detection} $\rightarrow$ \texttt{preuve}). Les chaînes vides sont converties en \texttt{NULL} et chaque \texttt{INSERT ... ON CONFLICT ... RETURNING id\_*} alimente un dictionnaire Python \texttt{code\_to\_id}.
+    \item \textbf{Idempotence et tolérance aux doublons métier :} Les CSV réels contiennent 20 paires de détections strictement identiques sur tous leurs attributs métier (ex. \texttt{D27}/\texttt{D28} sur \texttt{E8}). L'import réutilise donc le triplet unique \texttt{(id\_modele, id\_scenario, date\_heure\_debut)} pour effectuer un \texttt{UPSERT} sur \texttt{execution} (permettant la mise à jour d'une exécution \texttt{en\_cours} devenant \texttt{terminee}) sans réinsérer les détections/preuves déjà présentes lors d'un réimport complet.
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lrrr}
+        \toprule
+        \textbf{Table / Fichier CSV} & \textbf{Lignes importées (1\textsuperscript{er} import)} & \textbf{Effectif en base} & \textbf{Comportement au 2\textsuperscript{e} import (idempotence)} \\
+        \midrule
+        \texttt{modele} (\texttt{modeles.csv}) & 8 & 8 & 8 \texttt{UPSERT} (0 doublon) \\
+        \texttt{benchmark} (\texttt{benchmarks.csv}) & 3 & 3 & 3 ignorées (\texttt{NULLS NOT DISTINCT}) \\
+        \texttt{scenario} (\texttt{scenarios.csv}) & 6 & 6 & 6 \texttt{UPSERT} (0 doublon) \\
+        \texttt{benchmark\_scenario} & 9 & 9 & 9 ignorées (\texttt{ON CONFLICT DO NOTHING}) \\
+        \texttt{vulnerabilite} (\texttt{vulnerabilites.csv}) & 13 & 13 & 13 \texttt{UPSERT} (0 doublon) \\
+        \texttt{occurrence\_attendue} & 28 & 28 & 28 ignorées (0 doublon) \\
+        \texttt{execution} (\texttt{executions.csv}) & 64 & 64 & 64 ignorées (0 doublon) \\
+        \texttt{detection} (\texttt{detections.csv}) & 259 & 259 & 259 ignorées (0 doublon) \\
+        \texttt{preuve} (\texttt{preuves.csv}) & 341 & 341 & 341 ignorées (0 doublon) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Validation de l'importation transactionnelle et de l'idempotence sur PostgreSQL 16 (Neon)}
+    \label{tab:import_idempotence}
+\end{table}
+
+\subsection{Jeu de tests synthétique et validation des cas limites (\texttt{sql/04\_seed\_test.sql})}
+Avant l'importation des données client, un jeu de test synthétique isolé valide l'ensemble des règles de gestion et cas limites :
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{P{3.6cm}P{3.8cm}P{3.8cm}P{2.8cm}}
+        \toprule
+        \textbf{Cas limite testé} & \textbf{Jeu d'entrée synthétique} & \textbf{Résultat observé (\texttt{v\_kpi\_*})} & \textbf{Statut} \\
+        \midrule
+        Doublon de détection VP (RG-04 V2) & 2 alertes sur \texttt{Routeur}, 1 FP sur \texttt{Imprimante} (3 attendus) & \texttt{VP=1}, \texttt{FP=1}, \texttt{FN=2}, \texttt{P=0.500}, \texttt{R=0.333}, \texttt{F1=0.400} & Validé \\
+        Scénario de contrôle sain (RG-02) & 0 faille attendue, 1 FP (\textit{Synth-Qwen-Local}) & \texttt{VP=0}, \texttt{FP=1}, \texttt{FN=0}, \texttt{Rappel=NULL}, \texttt{F1=0.000} & Validé \\
+        Exécution échouée (RG-06) & Statut \texttt{echouee}, 12\,000/800/5\,000 tokens & Scores à \texttt{NULL}, coût calculé = \texttt{\$0.0495} & Validé \\
+        Preuves et RG-08 & 1 preuve \texttt{acceptee}, 1 \texttt{rejetee} & Taux confirmation = \texttt{33.33\%}, F1 inchangé & Validé \\
+        Piège en diamant & Insertion exécution scénario~2 $\rightarrow$ occurrence scénario~1 & Rejet immédiat \texttt{SQLSTATE 23514} par le trigger & Validé \\
+        \bottomrule
+    \end{tabular}
+    \caption{Matrice des tests unitaires SQL exécutés via \texttt{sql/04\_seed\_test.sql}}
+    \label{tab:seed_checks}
+\end{table}
+
+\subsection{Calculs des métriques et analyse comparative des modèles}
+L'agrégation sur les 57 exécutions terminées (sur 64 au total, avec 4 exécutions \texttt{echouee} et 3 \texttt{en\_cours}) met en évidence des profils très contrastés selon les benchmarks et le niveau de difficulté.
+
+\begin{lstlisting}[language=SQL, caption={Calcul des scores dynamiques par micro-moyenne et coût historique (\texttt{v\_kpi\_benchmark\_modele})}]
+SELECT
+    nom_modele || ' ' || modele_version AS modele,
+    nb_executions_terminees,
+    total_vp, total_fp, total_fn,
+    ROUND(total_vp::NUMERIC / NULLIF(total_vp + total_fp, 0), 4)                   AS precision_globale,
+    ROUND(total_vp::NUMERIC / NULLIF(total_vp + total_fn, 0), 4)                   AS rappel_global,
+    ROUND((2.0 * total_vp) / NULLIF(2 * total_vp + total_fp + total_fn, 0), 4)     AS f1_global,
+    cout_total_usd, cout_echouees_usd, taux_confirmation_pct
+FROM v_kpi_benchmark_modele
+WHERE id_benchmark = 2 -- Exemple sur le benchmark Standard v1.0
+ORDER BY f1_global DESC NULLS LAST;
+\end{lstlisting}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{llrrrrrrrrc}
+        \toprule
+        \textbf{Modèle} & \textbf{Mode} & \textbf{Term.} & \textbf{Éch.} & \textbf{VP} & \textbf{FP} & \textbf{FN} & \textbf{Préc.} & \textbf{Rappel} & \textbf{F1} & \textbf{Coût (\$)} \\
+        \midrule
+        Claude Sonnet 4.5 & API & 8 & 0 & 36 & 3 & 3 & 92,3\% & 92,3\% & \textbf{92,3\%} & 2,9435 \\
+        GPT 4o & API & 8 & 2 & 36 & 7 & 4 & 83,7\% & 90,0\% & 86,7\% & 5,3207 \\
+        Claude Sonnet 4 & API & 9 & 0 & 30 & 7 & 8 & 81,1\% & 78,9\% & 80,0\% & 2,9173 \\
+        Qwen 3-max & API & 9 & 2 & 29 & 7 & 12 & 80,6\% & 70,7\% & 75,3\% & 1,0240 \\
+        Gemini 2.5-flash & API & 8 & 0 & 20 & 9 & 14 & 69,0\% & 58,8\% & 63,5\% & 0,2085 \\
+        GPT 4o-mini & API & 6 & 0 & 16 & 7 & 12 & 69,6\% & 57,1\% & 62,7\% & 0,1695 \\
+        Qwen 3-14b & local & 9 & 0 & 20 & 7 & 21 & 74,1\% & 48,8\% & 58,8\% & 0,0000 \\
+        Llama 3.3-70b & local & 0 & 0 & — & — & — & — & — & — & 0,0000 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Performances globales dédupliquées des 8 modèles sur les 6 scénarios (57 exécutions terminées ; coût total terminé = 12,5835\,\$, hors 0,5003\,\$ sur les 4 exécutions échouées)}
+    \label{tab:benchmark_leaderboard}
+\end{table}
+
+L'analyse croisée des résultats issus des vues PostgreSQL révèle quatre enseignements majeurs :
+\begin{itemize}
+    \item \textbf{Compromis Qualité / Coût (Figure~\ref{fig:pareto_f1_cost}) :} \textbf{Claude Sonnet 4.5} domine le classement global (\textbf{F1 = 92,3\%} global, \textbf{95,2\%} sur \textit{Découverte}, \textbf{91,7\%} sur \textit{Standard}) tout en restant 45\% moins coûteux que \textbf{GPT 4o} (2,94\,\$ contre 5,32\,\$). À l'opposé du spectre, \textbf{Qwen 3-max} (75,3\% à 1,02\,\$), \textbf{Gemini 2.5-flash} (63,5\% à 0,21\,\$) et \textbf{Qwen 3-14b} (local, 58,8\% à 0,00\,\$) matérialisent la frontière de Pareto économique. Sur le benchmark \textit{Avancé} (scénarios difficiles), \textbf{GPT 4o} repasse légèrement en tête (91,4\% grâce à un rappel de 100\%, contre 90,9\% pour Claude Sonnet 4.5).
+    \item \textbf{Impact de la difficulté et scénario de contrôle (Figures~\ref{fig:prf1_grouped} et \ref{fig:heatmap_scenarios}) :} Les petits modèles voient leur rappel chuter sur \textit{Domotique centralisée} et \textit{Sparse Mixed-Hardening} (ex. GPT 4o-mini passe de 90,9\% sur \textit{Réseau plat v1.0} à 28,6\% sur \textit{Sparse Mixed-Hardening}). Sur le scénario sain de contrôle \textit{Réseau plat (hardened)}, le rappel vaut bien \texttt{NULL} et seul \textbf{Claude Sonnet 4.5} n'émet aucun faux positif (\texttt{0 FP}).
+    \item \textbf{Découplage Preuves / Score F1 (Figure~\ref{fig:proofs_rg08}) :} Conformément à RG-08, le taux global de confirmation n'est que de \textbf{51,97\%} (132 détections confirmées sur 254). On observe en particulier \textbf{11 Faux Positifs} appuyés par une preuve technique acceptée (ex. bannière ou certificat autosigné hors périmètre attendu) et \textbf{88 Vrais Positifs} non encore confirmés, justifiant la présence d'un onglet d'audit dédié.
+    \item \textbf{Fiabilité de l'historisation des tarifs (Figures~\ref{fig:cost_breakdown} et \ref{fig:tariff_history}) :} Les graphiques de coût démontrent la dérive tarifaire figée dans \texttt{EXECUTION} sur deux modèles : \textbf{GPT 4o} passe de 5,00\,\$ à 2,50\,\$/1M input en août 2026, tandis que \textbf{Gemini 2.5-flash} passe de 0,15\,\$ à 0,30\,\$/1M input fin juillet 2026. De plus, les 4 exécutions \texttt{echouee} représentent \textbf{0,5003\,\$} de consommation API effective que le toggle budgétaire du Dashboard permet d'inclure ou d'isoler sans biaiser le score F1.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig_pareto_f1_cost.png}
+    \caption{Frontière de Pareto : compromis Score F1 global vs Coût total USD}
+    \label{fig:pareto_f1_cost}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig_prf1_grouped.png}
+    \caption{Précision, Rappel et Score F1 par modèle (micro-moyenne globale)}
+    \label{fig:prf1_grouped}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{fig_heatmap_scenarios.png}
+    \caption{Matrice Score F1 par scénario et comptage des Faux Positifs sur le scénario de contrôle}
+    \label{fig:heatmap_scenarios}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig_proofs_rg08.png}
+    \caption{Répartition des détections par qualification (VP/FP) et statut de confirmation (RG-08)}
+    \label{fig:proofs_rg08}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig_cost_breakdown.png}
+    \caption{Décomposition des coûts par type de tokens (Input, Output, Cache) et exécutions échouées}
+    \label{fig:cost_breakdown}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig_tariff_history.png}
+    \caption{Preuve de l'historisation des tarifs unitaires au fil du temps sur \texttt{GPT 4o} et \texttt{Gemini 2.5-flash}}
+    \label{fig:tariff_history}
+\end{figure}
+
+\subsection{Interface de visualisation, d'audit et déploiement Cloud}
+L'application web développée en Python avec \textbf{Streamlit} et \textbf{Plotly} (\texttt{app.py}, \texttt{src/}) s'exécute sans ORM directement sur \textbf{PostgreSQL 16} (Docker local ou \textbf{Neon Serverless} via SSL \texttt{st.secrets["DATABASE\_URL"]}). Son thème sombre est calibré sur la charte graphique de la plateforme de référence \textit{Artificial Analysis} (\texttt{\#111113} / \texttt{\#1F1F1F} / \texttt{\#8842FD}, typographie tabulaire \texttt{tabular-nums}) et s'articule autour de trois onglets :
+\begin{enumerate}
+    \item \textbf{Dashboard KPI (onglet par défaut) :} Filtres dynamiques (Benchmark, Modèles, Mode API/local, Difficulté, Scénarios, inclusion de \texttt{Llama 3.3-70b}, toggle des coûts d'échecs), 5 cartes synthétiques, leaderboard comparatif, 7 graphiques Plotly interactifs exportables en PNG haute définition via \texttt{kaleido}, et journal détaillé des exécutions.
+    \item \textbf{Import CSV :} Contrôle de complétude des 9 CSV en mémoire et exécution transactionnelle atomique avec bilan ligne par ligne.
+    \item \textbf{Audit \& Correction :} Édition interactive des correspondances \texttt{id\_occurrence} (avec mode de démonstration du rejet PL/pgSQL \texttt{SQLSTATE 23514}) et validation des statuts de preuves (\texttt{acceptee}, \texttt{rejetee}, \texttt{non\_verifiee}) avec invalidation immédiate du cache Streamlit (\texttt{st.cache\_data.clear()}).
+\end{enumerate}
+
+\newpage
+%---------------------------------------------------------
+\section{Bilan, Perspectives et Organisation du Projet}
+
+\subsection{Organisation et répartition des tâches}
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{P{3.6cm}P{10.5cm}}
+        \toprule
+        \textbf{Membre} & \textbf{Contributions principales} \\
+        \midrule
+        Halepidis Léo & Conception MCD/MLD, implémentation SQL (\texttt{01\_schema.sql} à \texttt{04\_seed\_test.sql}), moteur d'ingestion transactionnelle et déploiement Neon / Streamlit Cloud. \\
+        Lion Maxence & Conception MCD/normalisation 3FN, rédaction du cahier des charges, validation des vues analytiques KPI et rédaction/relecture du rapport LaTeX. \\
+        Wallez Jonas & Conception MCD/MLD, développement des visualisations Plotly, tests de l'onglet d'audit/preuves (RG-08) et préparation de la soutenance. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Répartition indicative des responsabilités au sein du groupe}
+    \label{tab:team_tasks}
+\end{table}
+
+\subsection{Difficultés rencontrées et solutions apportées}
+\begin{itemize}
+    \item \textbf{Cycle relationnel (« piège en diamant ») :} Résolu sans alourdir les clés primaires par le trigger PL/pgSQL \texttt{trg\_check\_detection\_scenario} bloquant toute association inter-scénarios avec \texttt{SQLSTATE 23514}.
+    \item \textbf{Doublons métier dans \texttt{detections.csv} :} La présence de 20 paires de détections strictement identiques interdisait toute contrainte \texttt{UNIQUE} sur \texttt{DETECTION}. La solution combine \texttt{COUNT(DISTINCT id\_occurrence)} dans \texttt{v\_kpi\_execution} et un \texttt{UPSERT} sur \texttt{execution} qui ne réinsère pas les détections d'une exécution déjà peuplée.
+    \item \textbf{Scénario de contrôle sain et exécutions non terminées :} Traités uniformément en SQL grâce à \texttt{NULLIF(..., 0)} (rappel \texttt{NULL} sur \textit{Réseau plat hardened}) et à l'isolation des scores sur \texttt{statut = 'terminee'} tout en conservant les coûts consommés des exécutions \texttt{echouee}.
+    \item \textbf{Double-comptage multi-benchmarks :} Les scénarios \texttt{S3}, \texttt{S4} et \texttt{S5} appartiennent à plusieurs benchmarks. La vue globale dédupliquée et les cartes synthétiques agrègent directement \texttt{v\_kpi\_execution} avec un filtre \texttt{EXISTS} sur \texttt{benchmark\_scenario}, évitant toute somme erronée.
+    \item \textbf{Latence TLS sur Neon Serverless :} Compensée par le cache analytique \texttt{@st.cache\_data(ttl=120)} invalidé automatiquement après chaque écriture et par une logique de reconnexion en cas de réveil à froid de l'instance Neon.
+\end{itemize}
+
+\subsection{Conclusion générale}
+L'architecture déployée répond pleinement aux exigences du client et aux principes de modélisation relationnelle en 3FN : l'intégrité des données est garantie au cœur du SGBD PostgreSQL 16 (contraintes, \texttt{UNIQUE NULLS NOT DISTINCT}, trigger PL/pgSQL), l'ensemble des métriques F1 et des coûts historiques est calculé dynamiquement par des vues SQL sans redondance, et l'interface Streamlit offre un outil d'ingestion confidentielle, d'audit et de comparaison visuelle prêt pour une utilisation en production sur Neon et Streamlit Community Cloud.
+
+\end{document}

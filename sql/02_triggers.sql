@@ -1,14 +1,48 @@
 -- ============================================================================
--- Eval-IoT — Phase 1 : Triggers PL/pgSQL d'intégrité métier
+-- Eval-IoT — Phase 1 : Trigger PL/pgSQL d'intégrité métier (« anti-piège en diamant »)
 -- ============================================================================
--- À implémenter (voir PLAN_ACTION.md, section 3.2) :
---   - Fonction : fn_check_detection_scenario() RETURNS TRIGGER (LANGUAGE plpgsql)
---   - Trigger  : trg_check_detection_scenario
---                BEFORE INSERT OR UPDATE OF id_execution, id_occurrence ON detection
---                FOR EACH ROW
---   - Rôle     : Résoudre le « piège en diamant » entre SCENARIO, EXECUTION,
---                OCCURRENCE_ATTENDUE et DETECTION.
---                Si NEW.id_occurrence IS NOT NULL, vérifier que
---                execution.id_scenario = occurrence_attendue.id_scenario,
---                sinon lever une exception explicite (ERRCODE = '23514').
--- ============================================================================
+-- Le schéma forme un cycle : SCENARIO -> EXECUTION -> DETECTION -> OCCURRENCE_ATTENDUE -> SCENARIO.
+-- Ce trigger garantit qu'une détection rattachée à une occurrence attendue (VP)
+-- cible exactement le même scénario que son exécution parente.
+
+CREATE OR REPLACE FUNCTION fn_check_detection_scenario()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_scen_exec INTEGER;
+    v_scen_occ  INTEGER;
+BEGIN
+    -- Un Faux Positif (id_occurrence IS NULL) n'a pas d'occurrence à vérifier.
+    IF NEW.id_occurrence IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT e.id_scenario
+    INTO v_scen_exec
+    FROM execution e
+    WHERE e.id_execution = NEW.id_execution;
+
+    SELECT oa.id_scenario
+    INTO v_scen_occ
+    FROM occurrence_attendue oa
+    WHERE oa.id_occurrence = NEW.id_occurrence;
+
+    IF v_scen_exec IS DISTINCT FROM v_scen_occ THEN
+        RAISE EXCEPTION
+            'Incohérence de scénario (piège en diamant) : la détection (exécution %, scénario %) ne peut pas pointer vers l''occurrence % (scénario %).',
+            NEW.id_execution, v_scen_exec, NEW.id_occurrence, v_scen_occ
+            USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_check_detection_scenario ON detection;
+
+CREATE TRIGGER trg_check_detection_scenario
+BEFORE INSERT OR UPDATE OF id_execution, id_occurrence
+ON detection
+FOR EACH ROW
+EXECUTE FUNCTION fn_check_detection_scenario();
