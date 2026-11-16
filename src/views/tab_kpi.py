@@ -22,6 +22,7 @@ from src.ui.charts import (
     PLOTLY_PARETO_CONFIG,
     build_cost_breakdown_chart,
     build_f1_vs_latency_chart,
+    build_figures_zip_bytes,
     build_pareto_f1_cost_chart,
     build_prf1_grouped_chart,
     build_rg08_proofs_chart,
@@ -31,6 +32,7 @@ from src.ui.charts import (
     build_top_f1_bar_chart,
     build_top_latency_bar_chart,
     export_all_report_figures,
+    is_exportable_figure,
 )
 from src.ui.logos import get_provider_logo_uri
 from src.ui.theme import (
@@ -43,7 +45,7 @@ from src.ui.theme import (
 FIGURES_DIR = Path(__file__).resolve().parent.parent.parent / "figures"
 
 
-def _fmt_pct(val: Any, empty: str = "—") -> str:
+def _fmt_pct(val: Any, empty: str = "-") -> str:
     if val is None or pd.isna(val):
         return empty
     return f"{float(val) * 100:.1f}%"
@@ -51,13 +53,13 @@ def _fmt_pct(val: Any, empty: str = "—") -> str:
 
 def _fmt_usd(val: Any) -> str:
     if val is None or pd.isna(val):
-        return "—"
+        return "-"
     return f"${float(val):.4f}"
 
 
 def _fmt_int_or_dash(val: Any) -> str:
     if val is None or pd.isna(val):
-        return "—"
+        return "-"
     return str(int(round(float(val))))
 
 
@@ -223,7 +225,7 @@ def _build_scenario_matrix_dataframe(df_matrix: pd.DataFrame) -> tuple[pd.DataFr
             rec = lookup.get((m_lbl, s_lbl))
             nb_runs = int(rec["nb_runs"]) if rec is not None and pd.notna(rec.get("nb_runs")) else 0
             if rec is None or nb_runs == 0:
-                row_dict[s_lbl] = "—"
+                row_dict[s_lbl] = "-"
             elif int(rec["nb_attendus"] or 0) == 0:
                 fp_n = int(rec["sum_fp"] or 0) if pd.notna(rec["sum_fp"]) else 0
                 row_dict[s_lbl] = f"{fp_n} FP"
@@ -238,36 +240,244 @@ def _build_scenario_matrix_dataframe(df_matrix: pd.DataFrame) -> tuple[pd.DataFr
     return pd.DataFrame(rows), model_ids
 
 
-def _build_leaderboard_latex(lb_view: pd.DataFrame) -> str:
-    """Génère un tableau LaTeX booktabs propre (sans la colonne d'icône Logo)."""
-    cols = [c for c in lb_view.columns if c != "Logo"]
-    align = "lll" + "r" * max(0, len(cols) - 3)
-    header = " & ".join(str(c).replace("%", "\\%") for c in cols) + " \\\\"
+def _escape_latex(val: Any) -> str:
+    """Échappe les caractères spéciaux LaTeX et supprime tout tiret cadratin ou demi-cadratin."""
+    if val is None or pd.isna(val):
+        return "-"
+    txt = str(val).replace("\u2014", "-").replace("\u2013", "-").strip()
+    if not txt:
+        return "-"
+    return (
+        txt.replace("&", "\\&")
+        .replace("%", "\\%")
+        .replace("$", "\\$")
+        .replace("#", "\\#")
+        .replace("_", "\\_")
+    )
+
+
+def _build_leaderboard_latex(lb_view: pd.DataFrame, benchmark_label: str = "Tous les scénarios uniques") -> str:
+    """Génère le tableau LaTeX booktabs du Leaderboard comparatif des modèles."""
+    headers = [
+        "Rang",
+        "Modèle",
+        "Mode",
+        "Runs",
+        "VP / FP / FN",
+        "Précision",
+        "Rappel",
+        "Score F1",
+        "Coût",
+        "Confirmées RG-08",
+        "Latence",
+    ]
+    col_keys = [
+        "Rang",
+        "Modèle",
+        "Mode",
+        "Runs",
+        "VP / FP / FN",
+        "Précision",
+        "Rappel",
+        "Score F1",
+        "Coût",
+        "Confirmées",
+        "Latence",
+    ]
+    align = "lllrrrrrrrr"
     lines = [
-        "\\begin{tabular}{" + align + "}",
+        "\\begin{table}[H]",
+        "\\centering",
+        "\\footnotesize",
+        f"\\begin{{tabular}}{{{align}}}",
         "\\toprule",
-        header,
+        " & ".join(_escape_latex(h) for h in headers) + " \\\\",
         "\\midrule",
     ]
-    for _, row in lb_view.iterrows():
-        cells: list[str] = []
-        for col in cols:
-            val = row[col]
-            if val is None or pd.isna(val):
-                cells.append("—")
-            elif isinstance(val, float):
-                if col == "Coût":
-                    cells.append(f"\\${val:.4f}")
-                elif "%" in col:
-                    cells.append(f"{val:.1f}\\%")
-                else:
-                    cells.append(f"{val:.1f}")
-            else:
-                cells.append(str(val).replace("_", "\\_").replace("%", "\\%").replace("$", "\\$"))
-        lines.append(" & ".join(cells) + " \\\\")
-    lines.append("\\bottomrule")
-    lines.append("\\end{tabular}")
+    if lb_view.empty:
+        lines.append("\\multicolumn{11}{c}{Aucun modèle disponible pour le périmètre sélectionné.} \\\\")
+    else:
+        for _, row in lb_view.iterrows():
+            cells = [_escape_latex(row.get(k, "-")) for k in col_keys]
+            lines.append(" & ".join(cells) + " \\\\")
+    lines.extend(
+        [
+            "\\bottomrule",
+            "\\end{tabular}",
+            f"\\caption{{Leaderboard comparatif des modèles ({_escape_latex(benchmark_label)})}}",
+            "\\label{tab:export_leaderboard}",
+            "\\end{table}",
+        ]
+    )
     return "\n".join(lines)
+
+
+def _build_scenario_matrix_latex(matrix_table_df: pd.DataFrame) -> str:
+    """Génère le tableau LaTeX booktabs de la Matrice détaillée Modèle x Scénario : Score F1."""
+    scen_cols = [c for c in matrix_table_df.columns if c not in ("Logo", "Modèle")]
+    has_finished_data = False
+    if not matrix_table_df.empty and scen_cols:
+        for _, row in matrix_table_df.iterrows():
+            for sc in scen_cols:
+                cell_val = str(row.get(sc, "-")).replace("\u2014", "-").strip()
+                if cell_val and cell_val != "-":
+                    has_finished_data = True
+                    break
+            if has_finished_data:
+                break
+
+    if matrix_table_df.empty or not scen_cols or not has_finished_data:
+        return "\n".join(
+            [
+                "\\begin{table}[H]",
+                "\\centering",
+                "\\footnotesize",
+                "\\begin{tabular}{ll}",
+                "\\toprule",
+                "Modèle & Scénarios actifs \\\\",
+                "\\midrule",
+                "\\multicolumn{2}{c}{Aucun run terminé pour les scénarios sélectionnés.} \\\\",
+                "\\bottomrule",
+                "\\end{tabular}",
+                "\\caption{Matrice détaillée Modèle x Scénario : Score F1 et contrôle FP}",
+                "\\label{tab:export_scenario_matrix}",
+                "\\end{table}",
+            ]
+        )
+
+    cols = ["Modèle", *scen_cols]
+    align = "l" + "r" * len(scen_cols)
+    lines = [
+        "\\begin{table}[H]",
+        "\\centering",
+        "\\footnotesize",
+        f"\\begin{{tabular}}{{{align}}}",
+        "\\toprule",
+        " & ".join(_escape_latex(c) for c in cols) + " \\\\",
+        "\\midrule",
+    ]
+    for _, row in matrix_table_df.iterrows():
+        cells = [_escape_latex(row.get(c, "-")) for c in cols]
+        lines.append(" & ".join(cells) + " \\\\")
+    lines.extend(
+        [
+            "\\bottomrule",
+            "\\end{tabular}",
+            "\\caption{Matrice détaillée Modèle x Scénario : Score F1 et contrôle FP}",
+            "\\label{tab:export_scenario_matrix}",
+            "\\end{table}",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _build_executions_journal_latex(df_exec: pd.DataFrame) -> str:
+    """Génère le tableau LaTeX booktabs du Journal détaillé des exécutions et contrôle FP (RG-08)."""
+    headers = [
+        "ID / Date",
+        "Modèle",
+        "Scénario",
+        "Statut",
+        "VP",
+        "FP",
+        "FN",
+        "Score F1",
+        "Confirmées / Contrôle FP (RG-08)",
+        "Coût USD",
+        "Latence",
+    ]
+    align = "llllrrrrlrr"
+    lines = [
+        "\\begin{table}[H]",
+        "\\centering",
+        "\\footnotesize",
+        f"\\begin{{tabular}}{{{align}}}",
+        "\\toprule",
+        " & ".join(_escape_latex(h) for h in headers) + " \\\\",
+        "\\midrule",
+    ]
+    if df_exec.empty:
+        lines.append("\\multicolumn{11}{c}{Aucune exécution enregistrée pour le périmètre sélectionné.} \\\\")
+    else:
+        for _, r in df_exec.iterrows():
+            statut = str(r.get("statut") or "")
+            is_done = statut == "terminee"
+            nb_att = int(float(r["nb_attendus"])) if pd.notna(r.get("nb_attendus")) else 0
+            debut_val = r.get("date_heure_debut")
+            debut_str = (
+                pd.Timestamp(debut_val).strftime("%Y-%m-%d %H:%M")
+                if pd.notna(debut_val)
+                else "-"
+            )
+            id_date_str = f"#{int(r['id_execution'])} ({debut_str})"
+            modele_str = f"{r['nom_modele']} {r['modele_version']}"
+            scen_str = f"{r['scenario_nom']} v{r['scenario_version']}"
+            vp_str = _fmt_int_or_dash(r.get("vp")) if is_done else "-"
+            fp_str = _fmt_int_or_dash(r.get("fp")) if is_done else "-"
+            fn_str = _fmt_int_or_dash(r.get("fn")) if is_done else "-"
+            if is_done and nb_att == 0 and pd.isna(r.get("f1_score")):
+                f1_str = "N/A (contrôle)"
+            elif is_done:
+                f1_str = _fmt_pct(r.get("f1_score"))
+            else:
+                f1_str = "-"
+
+            nb_conf = _fmt_int_or_dash(r.get("nb_detections_confirmees"))
+            nb_tot = _fmt_int_or_dash(r.get("nb_detections_totales"))
+            nb_fp_conf = int(float(r.get("nb_fp_confirmes") or 0)) if pd.notna(r.get("nb_fp_confirmes")) else 0
+            if not is_done:
+                rg08_str = "-"
+            elif nb_att == 0:
+                rg08_str = f"{nb_conf}/{nb_tot} (Contrôle: {fp_str} FP)"
+            else:
+                rg08_str = f"{nb_conf}/{nb_tot} (FP conf.: {nb_fp_conf})"
+
+            cost_str = _fmt_usd(r.get("cout_total_usd"))
+            duree_val = r.get("duree_secondes")
+            lat_str = f"{float(duree_val):.0f}s" if pd.notna(duree_val) else "-"
+
+            row_cells = [
+                id_date_str,
+                modele_str,
+                scen_str,
+                statut,
+                vp_str,
+                fp_str,
+                fn_str,
+                f1_str,
+                rg08_str,
+                cost_str,
+                lat_str,
+            ]
+            lines.append(" & ".join(_escape_latex(c) for c in row_cells) + " \\\\")
+    lines.extend(
+        [
+            "\\bottomrule",
+            "\\end{tabular}",
+            "\\caption{Journal détaillé des exécutions et contrôle FP (RG-08)}",
+            "\\label{tab:export_executions_journal}",
+            "\\end{table}",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _build_all_tables_latex(
+    lb_view: pd.DataFrame,
+    matrix_table_df: pd.DataFrame,
+    df_exec: pd.DataFrame,
+    benchmark_label: str = "Tous les scénarios uniques",
+) -> str:
+    """Assemble les 3 tableaux LaTeX complets (Leaderboard, Matrice Scénarios, Journal Exécutions)."""
+    parts = [
+        "% Export LaTeX dynamique Eval-IoT (3 tableaux complets - booktabs)",
+        _build_leaderboard_latex(lb_view, benchmark_label=benchmark_label),
+        "",
+        _build_scenario_matrix_latex(matrix_table_df),
+        "",
+        _build_executions_journal_latex(df_exec),
+    ]
+    return "\n".join(parts) + "\n"
 
 
 def render_tab_kpi(filters: dict[str, Any]) -> None:
@@ -427,6 +637,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         )
 
     # 2. Bandeau supérieur de 3 cartes graphiques côte à côte (clic direct sur une barre -> Focus)
+    fig_top_f1 = fig_top_lat = fig_top_cost = None
     if not focus_has_zero_exec:
         render_section_title("Synthèse visuelle comparative : Score F1, Latence & Coût", icon="bar_chart")
         fig_top_f1 = build_top_f1_bar_chart(df_bench_all, focus_model_ids=focus_set)
@@ -457,13 +668,13 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         nb_t = int(r["nb_executions_terminees"] or 0) if pd.notna(r["nb_executions_terminees"]) else 0
         nb_e = int(r["nb_executions_echouees"] or 0) if pd.notna(r["nb_executions_echouees"]) else 0
         has_runs = nb_t > 0
-        rk_str = f"#{ranks_map[mid]}/{total_ranked}" if mid in ranks_map else "—"
+        rk_str = f"#{ranks_map[mid]}/{total_ranked}" if mid in ranks_map else "-"
         dur_val = r["duree_moyenne_secondes"]
-        dur_str = f"{float(dur_val):.0f}s" if (has_runs and pd.notna(dur_val)) else "—"
+        dur_str = f"{float(dur_val):.0f}s" if (has_runs and pd.notna(dur_val)) else "-"
         cost_val = r[cost_col]
-        cost_str = f"${float(cost_val):.4f}" if (has_runs or nb_e > 0) and pd.notna(cost_val) else "—"
+        cost_str = f"${float(cost_val):.4f}" if (has_runs or nb_e > 0) and pd.notna(cost_val) else "-"
         conf_val = r["taux_confirmation_pct"]
-        conf_str = f"{float(conf_val):.1f}%" if (has_runs and pd.notna(conf_val)) else "—"
+        conf_str = f"{float(conf_val):.1f}%" if (has_runs and pd.notna(conf_val)) else "-"
 
         lb_rows.append(
             {
@@ -475,11 +686,11 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                 "VP / FP / FN": (
                     f"{_fmt_int_or_dash(r['total_vp'])} / {_fmt_int_or_dash(r['total_fp'])} / {_fmt_int_or_dash(r['total_fn'])}"
                     if has_runs
-                    else "—"
+                    else "-"
                 ),
-                "Précision": _fmt_pct(r["precision_globale"]) if has_runs else "—",
-                "Rappel": _fmt_pct(r["rappel_global"]) if has_runs else "—",
-                "Score F1": _fmt_pct(r["f1_global"]) if has_runs else "—",
+                "Précision": _fmt_pct(r["precision_globale"]) if has_runs else "-",
+                "Rappel": _fmt_pct(r["rappel_global"]) if has_runs else "-",
+                "Score F1": _fmt_pct(r["f1_global"]) if has_runs else "-",
                 "Coût": cost_str,
                 "Confirmées": conf_str,
                 "Latence": dur_str,
@@ -509,17 +720,22 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     )
 
     fig_pareto = fig_prf1 = fig_heatmap = fig_latency = fig_rg08 = fig_costs = fig_tariffs = None
+    df_matrix_all = fetch_scenario_matrix_kpis(
+        id_benchmark=id_benchmark,
+        id_modeles=None,
+        mode_utilisation=mode_utilisation,
+        difficultes=difficultes,
+        id_scenarios=id_scenarios,
+        include_zero_exec=include_zero_exec,
+    )
+    matrix_table_df, matrix_model_ids = _build_scenario_matrix_dataframe(df_matrix_all)
+    show_cost_breakdown = False
+    show_tariff_history = False
+    log_x = True
+
     if not focus_has_zero_exec:
         # 4. Analyses détaillées : Frontière de Pareto, Précision/Rappel/F1, Heatmap Scénarios & Latence
         render_section_title("Analyses détaillées & Frontière de Pareto", icon="sliders")
-        df_matrix_all = fetch_scenario_matrix_kpis(
-            id_benchmark=id_benchmark,
-            id_modeles=None,
-            mode_utilisation=mode_utilisation,
-            difficultes=difficultes,
-            id_scenarios=id_scenarios,
-            include_zero_exec=include_zero_exec,
-        )
         df_rg08_all = fetch_detection_rg08_breakdown(
             id_benchmark=id_benchmark,
             id_modeles=None,
@@ -559,7 +775,6 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
 
         # Matrice de scénarios tabulaire en lecture seule avec mise en valeur Focus comparatif
-        matrix_table_df, matrix_model_ids = _build_scenario_matrix_dataframe(df_matrix_all)
         if not matrix_table_df.empty:
             render_section_title("Matrice détaillée Modèle × Scénario : Score F1 & Contrôle FP", icon="database")
             matrix_focus_flags = [mid in focus_set for mid in matrix_model_ids] if focus_set else []
@@ -622,19 +837,19 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             debut_str = (
                 pd.Timestamp(debut_val).strftime("%Y-%m-%d %H:%M:%S")
                 if pd.notna(debut_val)
-                else "—"
+                else "-"
             )
             duree_val = r["duree_secondes"]
-            duree_str = f"{float(duree_val):.0f} s" if pd.notna(duree_val) else "—"
+            duree_str = f"{float(duree_val):.0f} s" if pd.notna(duree_val) else "-"
             rappel_str = (
                 "N/A"
                 if (is_done and nb_att == 0)
-                else (_fmt_pct(r["rappel_score"]) if is_done else "—")
+                else (_fmt_pct(r["rappel_score"]) if is_done else "-")
             )
             conf_str = (
                 f"{_fmt_int_or_dash(r['nb_detections_confirmees'])}/{_fmt_int_or_dash(r['nb_detections_totales'])}"
                 if is_done
-                else "—"
+                else "-"
             )
             exec_rows.append(
                 {
@@ -646,12 +861,12 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                     "Difficulté": str(r["difficulte"]),
                     "Statut": statut,
                     "Durée": duree_str,
-                    "VP": _fmt_int_or_dash(r["vp"]) if is_done else "—",
-                    "FP": _fmt_int_or_dash(r["fp"]) if is_done else "—",
-                    "FN": _fmt_int_or_dash(r["fn"]) if is_done else "—",
-                    "Précision": _fmt_pct(r["precision_score"]) if is_done else "—",
+                    "VP": _fmt_int_or_dash(r["vp"]) if is_done else "-",
+                    "FP": _fmt_int_or_dash(r["fp"]) if is_done else "-",
+                    "FN": _fmt_int_or_dash(r["fn"]) if is_done else "-",
+                    "Précision": _fmt_pct(r["precision_score"]) if is_done else "-",
                     "Rappel": rappel_str,
-                    "Score F1": _fmt_pct(r["f1_score"]) if is_done else "—",
+                    "Score F1": _fmt_pct(r["f1_score"]) if is_done else "-",
                     "Coût USD": _fmt_usd(r["cout_total_usd"]),
                     "Confirmées": conf_str,
                 }
@@ -665,40 +880,89 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         )
 
     st.caption(
-        "Note RG-06 : Les exécutions au statut `echouee` ou `en_cours` conservent leurs métriques de score à `—` (NULL) "
+        "Note RG-06 : Les exécutions au statut `echouee` ou `en_cours` conservent leurs métriques de score à `-` (NULL) "
         "et sont exclues du calcul F1 des benchmarks ; dans la colonne Rappel, `N/A` correspond aux scénarios hardened "
         "sans vulnérabilité attendue (`0` faille attendue)."
     )
 
-    # 7. Boutons d'export discrets tout en bas de la page
+    # 7. Boutons d'export discrets tout en bas de la page (ZIP PNG HD en mémoire + 3 tableaux LaTeX)
     with st.expander("Exports & Ressources (PNG & LaTeX)", expanded=False):
         ex_c1, ex_c2 = st.columns(2)
         with ex_c1:
+            candidate_export_figs: list[tuple[str, Any]] = [
+                ("fig_top_f1.png", fig_top_f1),
+                ("fig_top_latency.png", fig_top_lat),
+                ("fig_top_cost.png", fig_top_cost),
+                ("fig_pareto_f1_cost.png", fig_pareto),
+                ("fig_prf1_grouped.png", fig_prf1),
+                ("fig_heatmap_scenarios.png", fig_heatmap),
+                ("fig_f1_latency.png", fig_latency),
+                ("fig_proofs_rg08.png", fig_rg08),
+                ("fig_cost_breakdown.png", fig_costs if (mode_utilisation != "local" and show_cost_breakdown) else None),
+                ("fig_tariff_history.png", fig_tariffs if (mode_utilisation != "local" and show_tariff_history) else None),
+            ]
             export_figs = [
                 (fname, fig)
-                for fname, fig in [
-                    ("fig_pareto_f1_cost.png", fig_pareto),
-                    ("fig_prf1_grouped.png", fig_prf1),
-                    ("fig_heatmap_scenarios.png", fig_heatmap),
-                    ("fig_f1_latency.png", fig_latency),
-                    ("fig_proofs_rg08.png", fig_rg08),
-                    ("fig_cost_breakdown.png", fig_costs),
-                    ("fig_tariff_history.png", fig_tariffs),
-                ]
-                if fig is not None
+                for fname, fig in candidate_export_figs
+                if is_exportable_figure(fig)
             ]
-            if st.button(":material/image: Exporter les figures PNG HD", type="primary", disabled=not export_figs):
-                try:
-                    with st.spinner("Export haute définition via Kaleido..."):
-                        saved = export_all_report_figures(export_figs, FIGURES_DIR)
-                    st.success(f"{len(saved)} figures exportées dans `figures/`.")
-                except Exception as exc:
-                    st.warning(f"Export PNG indisponible dans cet environnement ({exc}).")
+
+            filter_sig = (
+                id_benchmark,
+                tuple(sorted(focus_set)) if focus_set else (),
+                mode_utilisation,
+                tuple(difficultes) if difficultes else (),
+                tuple(id_scenarios) if id_scenarios else (),
+                include_zero_exec,
+                include_failed_cost,
+                bool(log_x),
+                tuple(fname for fname, _ in export_figs),
+            )
+            if st.session_state.get("_export_zip_sig") != filter_sig:
+                st.session_state.pop("_export_zip_bytes", None)
+                st.session_state.pop("_export_zip_names", None)
+                st.session_state["_export_zip_sig"] = filter_sig
+
+            if not export_figs:
+                st.info("Aucune figure exportable pour le périmètre sélectionné.")
+            else:
+                if st.button(
+                    ":material/folder_zip: Préparer l'archive ZIP (figures HD)",
+                    type="primary",
+                    width="stretch",
+                ):
+                    with st.spinner("Génération de l'archive ZIP des figures PNG HD en mémoire..."):
+                        zip_bytes, zip_names = build_figures_zip_bytes(export_figs)
+                    if zip_bytes and zip_names:
+                        st.session_state["_export_zip_bytes"] = zip_bytes
+                        st.session_state["_export_zip_names"] = zip_names
+                    else:
+                        st.session_state.pop("_export_zip_bytes", None)
+                        st.session_state.pop("_export_zip_names", None)
+                        st.info("Aucune figure exportable pour le périmètre sélectionné.")
+
+                ready_zip_bytes = st.session_state.get("_export_zip_bytes")
+                ready_zip_names = st.session_state.get("_export_zip_names") or []
+                if ready_zip_bytes and ready_zip_names:
+                    st.download_button(
+                        f":material/download: Télécharger eval_iot_figures_hd.zip ({len(ready_zip_names)} figures)",
+                        data=ready_zip_bytes,
+                        file_name="eval_iot_figures_hd.zip",
+                        mime="application/zip",
+                        width="stretch",
+                    )
+
         with ex_c2:
-            latex_str = _build_leaderboard_latex(lb_view)
+            latex_str = _build_all_tables_latex(
+                lb_view=lb_view,
+                matrix_table_df=matrix_table_df,
+                df_exec=df_exec,
+                benchmark_label=benchmark_label,
+            )
             st.download_button(
-                ":material/description: Exporter les tableaux LaTeX",
+                ":material/description: Télécharger eval_iot_tableaux.tex",
                 data=latex_str.encode("utf-8"),
-                file_name="leaderboard_benchmark.tex",
+                file_name="eval_iot_tableaux.tex",
                 mime="text/plain",
+                width="stretch",
             )

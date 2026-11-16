@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import math
 from pathlib import Path
 from typing import Any, Iterable
+import zipfile
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -799,7 +801,7 @@ def build_scenario_heatmap_chart(
             nb_runs = _safe_int(rec.get("nb_runs"), 0) if rec is not None else 0
             if rec is None or nb_runs == 0:
                 z_val = 0.0
-                cell_txt = "—"
+                cell_txt = "-"
                 h_row.append(f"<b>{m_lbl}</b><br>{s_lbl}<br>Aucune exécution terminée")
             elif _safe_int(rec["nb_attendus"]) == 0:
                 fp_n = _safe_int(rec["sum_fp"])
@@ -1163,6 +1165,67 @@ def build_tariff_history_chart(
     )
     fig.update_yaxes(tickprefix="$")
     return fig
+
+
+def is_exportable_figure(fig: go.Figure | None) -> bool:
+    """Vérifie qu'une figure Plotly existe et contient au moins une trace de données non vide."""
+    if fig is None or not hasattr(fig, "data") or len(fig.data) == 0:
+        return False
+    for trace in fig.data:
+        for attr in ("x", "y", "z"):
+            vals = getattr(trace, attr, None)
+            if vals is not None and len(vals) > 0:
+                return True
+    return False
+
+
+def render_figure_png_bytes(
+    fig: go.Figure,
+    width: int = 1280,
+    height: int = 680,
+    scale: int = 2,
+) -> bytes:
+    """Convertit une figure Plotly en bytes PNG haute définition en mémoire."""
+    export_fig = go.Figure(fig)
+    export_fig.update_layout(
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        width=width,
+        height=height,
+    )
+    try:
+        return export_fig.to_image(format="png", width=width, height=height, scale=scale)
+    except Exception:
+        import kaleido
+
+        return kaleido.calc_fig_sync(
+            export_fig.to_plotly_json(),
+            opts={"format": "png", "width": width, "height": height, "scale": scale},
+        )
+
+
+def build_figures_zip_bytes(
+    figures: Iterable[tuple[str, go.Figure | None]],
+    width: int = 1280,
+    height: int = 680,
+    scale: int = 2,
+) -> tuple[bytes, list[str]]:
+    """Génère en mémoire une archive ZIP contenant les figures PNG HD valides."""
+    buf = io.BytesIO()
+    exported_names: list[str] = []
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for filename, fig in figures:
+            if fig is None or not is_exportable_figure(fig):
+                continue
+            try:
+                png_bytes = render_figure_png_bytes(fig, width=width, height=height, scale=scale)
+                if png_bytes:
+                    zf.writestr(filename, png_bytes)
+                    exported_names.append(filename)
+            except Exception:
+                continue
+    buf.seek(0)
+    return buf.getvalue(), exported_names
 
 
 def export_figure_png(fig: go.Figure, out_path: Path, width: int = 1280, height: int = 680) -> Path:

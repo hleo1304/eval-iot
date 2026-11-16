@@ -20,8 +20,8 @@
 \renewcommand{\_}{\textunderscore\allowbreak}
 \usepackage{url}
 
-% Dossier centralisé pour les schémas, logos et figures exportées
-\graphicspath{{./figures/}{./}}
+% Chemins directs à la racine (compatibilité Overleaf)
+\graphicspath{{./}}
 
 % Colonne de largeur fixe, avec texte aligné à gauche
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
@@ -55,7 +55,7 @@
              {à}{{\`a}}1 {â}{{\^a}}1 {ù}{{\`u}}1 {û}{{\^u}}1
              {î}{{\^i}}1 {ï}{{\"i}}1 {ô}{{\^o}}1 {ç}{{\c{c}}}1
              {É}{{\'E}}1 {À}{{\`A}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1
-             {’}{{'}}1 {—}{{-}}1 {↔}{{<->}}1
+             {’}{{'}}1 {↔}{{<->}}1
 }
 
 \begin{document}
@@ -370,12 +370,14 @@ Cependant, nous avons fait le choix strict d'un Système de Gestion de Base de D
 \end{itemize}
 
 \subsection{Script de création des tables, contraintes et index (\texttt{sql/01\_schema.sql})}
-L'ensemble du schéma physique (9 tables en 3FN et 10 index B-Tree sur les clés étrangères et colonnes filtrées fréquemment) est implémenté dans \texttt{sql/01\_schema.sql}. Les points physiques notables sont :
+L'ensemble du schéma physique (9 tables en 3FN et 10 index B-Tree sur les clés étrangères et colonnes filtrées fréquemment) est implémenté dans \texttt{sql/01\_schema.sql}. Les choix structurants du DDL sont les suivants :
 \begin{itemize}
-    \item \textbf{Précision financière \texttt{NUMERIC(10,4)} :} Indispensable pour stocker sans erreur d'arrondi flottant les tarifs à 4 décimales tels que \texttt{0.0375}~\$/1M de tokens sur la lecture du cache.
-    \item \textbf{Unicité avec \texttt{NULL} significatif :} La table \texttt{BENCHMARK} utilise \texttt{UNIQUE NULLS NOT DISTINCT (nom, version)} (syntaxe PostgreSQL 15+) afin d'empêcher les doublons lorsque la version vaut \texttt{NULL} (ex. benchmark \textit{Avancé}).
-    \item \textbf{Idempotence logique d'exécution :} La contrainte \texttt{uq\_execution\_modele\_scen\_debut UNIQUE (id\_modele, id\_scenario, date\_heure\_debut)} permet un \texttt{UPSERT} déterministe lors des réimports CSV tout en autorisant plusieurs essais d'un même modèle sur un même scénario à des instants différents (RG-03).
-    \item \textbf{Complétude des exécutions terminées :} La contrainte \texttt{chk\_execution\_terminee\_complete} impose la présence de \texttt{date\_heure\_fin} et des 3 compteurs de tokens dès que \texttt{statut = 'terminee'}, tout en autorisant des tokens \texttt{NULL} pour \texttt{en\_cours} et une date de fin \texttt{NULL} pour \texttt{echouee}.
+    \item \textbf{Précision financière \texttt{NUMERIC(10,4)} :} Indispensable pour stocker sans erreur d'arrondi flottant les tarifs à 4 décimales tels que \texttt{0.0375}\,\$/1M de tokens sur la lecture du cache.
+    \item \textbf{Unicité et versionnement (RG-07) :} Les contraintes \texttt{uq\_modele\_nom\_version}, \texttt{uq\_scenario\_nom\_version}, \texttt{uq\_vulnerabilite\_nom} et \texttt{uq\_occurrence\_scenario\_vuln\_emp} garantissent l'absence de doublons sémantiques dans les référentiels. La table \texttt{BENCHMARK} utilise \texttt{UNIQUE NULLS NOT DISTINCT (nom, version)} (syntaxe PostgreSQL 15+) afin d'empêcher les doublons lorsque la version vaut \texttt{NULL} (cas du benchmark \textit{Avancé}).
+    \item \textbf{Idempotence logique d'exécution (RG-03) :} La contrainte \texttt{uq\_execution\_modele\_scen\_debut UNIQUE (id\_modele, id\_scenario, date\_heure\_debut)} autorise plusieurs essais d'un même modèle sur un même scénario à des instants différents tout en rendant déterministes les opérations d'\texttt{UPSERT} lors des réimports CSV.
+    \item \textbf{Validation de domaine et complétude des exécutions :} Des contraintes \texttt{CHECK} verrouillent les valeurs autorisées (\texttt{mode\_utilisation}, \texttt{difficulte}, \texttt{severite}, \texttt{severite\_estimee}, \texttt{statut}, \texttt{statut\_validation}), la positivité des contextes, tokens et tarifs, ainsi que la cohérence chronologique (\texttt{chk\_execution\_dates}). La contrainte \texttt{chk\_execution\_terminee\_complete} impose la présence de \texttt{date\_heure\_fin} et des 3 compteurs de tokens dès que \texttt{statut = 'terminee'}, tout en autorisant des compteurs \texttt{NULL} pour \texttt{en\_cours} et une date de fin \texttt{NULL} pour \texttt{echouee}.
+    \item \textbf{Politiques de suppression référentielle :} Le DDL protège les référentiels par \texttt{ON DELETE RESTRICT} sur \texttt{execution} (vers \texttt{modele} et \texttt{scenario}) et sur \texttt{occurrence\_attendue} (vers \texttt{vulnerabilite}). Les entités dépendantes utilisent \texttt{ON DELETE CASCADE} (\texttt{benchmark\_scenario}, \texttt{occurrence\_attendue} depuis \texttt{scenario}, \texttt{detection} depuis \texttt{execution}, \texttt{preuve} depuis \texttt{detection}), tandis que \texttt{detection.id\_occurrence} applique \texttt{ON DELETE SET NULL} afin de conserver la trace d'une alerte si une occurrence attendue venait à être retirée.
+    \item \textbf{Indexation B-Tree :} Dix index ciblent les jointures et filtres récurrents : \texttt{benchmark\_scenario(id\_scenario)}, \texttt{occurrence\_attendue(id\_scenario)}, \texttt{occurrence\_attendue(id\_vuln)}, \texttt{execution(id\_modele, id\_scenario)}, \texttt{execution(id\_scenario)}, \texttt{execution(statut)}, \texttt{detection(id\_execution)}, \texttt{detection(id\_occurrence)}, \texttt{preuve(id\_detection)} et \texttt{preuve(statut\_validation)}.
 \end{itemize}
 
 \begin{lstlisting}[language=SQL, caption={Extrait représentatif du DDL PostgreSQL 16 (tables critiques \texttt{BENCHMARK}, \texttt{EXECUTION} et \texttt{DETECTION})}]
@@ -455,12 +457,19 @@ Lors d'une tentative volontaire depuis l'onglet d'audit ou le bloc de test SQL (
 \end{quote}
 
 \subsection{Vues SQL analytiques (\texttt{sql/03\_views\_kpi.sql})}
-Conformément à RG-06, aucun indicateur n'est matérialisé en colonne physique : trois vues PostgreSQL fournissent l'intégralité des calculs à l'application :
+Conformément à la règle RG-06, aucun indicateur dérivé (coût, précision, rappel, score F1) n'est matérialisé en colonne physique. Trois vues PostgreSQL portent l'intégralité de la logique de calcul consommée par l'application :
 \begin{enumerate}
-    \item \textbf{\texttt{v\_detection\_details}} : qualifie chaque détection en \texttt{'VP'} ou \texttt{'FP'} et calcule le booléen \texttt{est\_confirmee} via \texttt{COALESCE(BOOL\_OR(p.statut\_validation = 'acceptee'), FALSE)} (RG-08).
-    \item \textbf{\texttt{v\_kpi\_execution}} : agrège séparément les attendus par scénario et les détections par exécution (évitant tout produit cartésien), déduplique les VP via \texttt{COUNT(DISTINCT id\_occurrence)}, préserve le coût dynamique des exécutions \texttt{echouee} ayant consommé des tokens, et force \texttt{vp}, \texttt{fp}, \texttt{fn}, \texttt{precision\_score}, \texttt{rappel\_score} et \texttt{f1\_score} à \texttt{NULL} dès que \texttt{statut <> 'terminee'} ou via \texttt{NULLIF(..., 0)}.
-    \item \textbf{\texttt{v\_kpi\_benchmark\_modele}} : s'appuie sur \texttt{benchmark CROSS JOIN modele} afin de conserver les modèles sans exécution (comme \texttt{Llama 3.3-70b}) avec \texttt{nb\_executions\_terminees = 0}, calcule la micro-moyenne sur les exécutions \texttt{terminee}, et expose séparément \texttt{cout\_total\_usd} (terminées) et \texttt{cout\_echouees\_usd} (échecs).
+    \item \textbf{\texttt{v\_detection\_details}} : relie chaque alerte de \texttt{detection} à son contexte (\texttt{execution}, \texttt{modele}, \texttt{scenario}) ainsi qu'aux éventuelles tables \texttt{occurrence\_attendue}, \texttt{vulnerabilite} et \texttt{preuve}. Elle qualifie chaque alerte en \texttt{'VP'} (\texttt{id\_occurrence IS NOT NULL}) ou \texttt{'FP'} (\texttt{NULL}), décompte les preuves par statut via \texttt{COUNT(...) FILTER (WHERE ...)}, et calcule le booléen \texttt{est\_confirmee} par \texttt{COALESCE(BOOL\_OR(p.statut\_validation = 'acceptee'), FALSE)} (RG-08).
+    \item \textbf{\texttt{v\_kpi\_execution}} : structure ses agrégations à l'aide de trois CTE (\texttt{occ\_stats}, \texttt{det\_stats}, \texttt{exec\_base}) afin d'éviter tout produit cartésien entre le nombre d'occurrences attendues d'un scénario et les détections d'une exécution. Elle calcule la durée en secondes via \texttt{EXTRACT(EPOCH FROM ...)}, décompose le coût financier historique (RG-05) en \texttt{NUMERIC(12,6)} (\texttt{cout\_input\_usd}, \texttt{cout\_output\_usd}, \texttt{cout\_cache\_usd}, \texttt{cout\_total\_usd}) en le conservant pour les exécutions \texttt{echouee} ayant consommé des tokens, et applique RG-04 V2 par \texttt{COUNT(DISTINCT id\_occurrence)}. Les faux négatifs valent \texttt{GREATEST(COALESCE(nb\_attendus, 0) - COALESCE(vp\_distinct, 0), 0)}. Enfin, si \texttt{statut <> 'terminee'}, les colonnes \texttt{vp}, \texttt{fp}, \texttt{fn}, \texttt{precision\_score}, \texttt{rappel\_score} et \texttt{f1\_score} sont forcées à \texttt{NULL}, et chaque dénominateur est protégé par \texttt{NULLIF(..., 0)}.
+    \item \textbf{\texttt{v\_kpi\_benchmark\_modele}} : s'appuie sur \texttt{benchmark CROSS JOIN modele} suivi de jointures externes vers \texttt{benchmark\_scenario} et \texttt{v\_kpi\_execution} afin de conserver tous les modèles enregistrés, y compris ceux à zéro exécution (comme \texttt{Llama 3.3-70b}). Elle agrège les volumes par micro-moyenne sur les seules exécutions \texttt{terminee} et expose séparément \texttt{cout\_total\_usd} (terminées), \texttt{cout\_echouees\_usd} (échecs) et \texttt{cout\_total\_avec\_echecs\_usd} pour le pilotage budgétaire.
 \end{enumerate}
+
+\subsection{Architecture d'accès et double environnement Docker / Neon (\texttt{src/db.py})}
+L'application interagit avec PostgreSQL 16 directement via le pilote \texttt{psycopg} (version 3), sans couche ORM, afin de conserver la maîtrise complète des requêtes paramétrées et des blocs transactionnels (\texttt{with conn.transaction():}). Le module \texttt{src/db.py} gère deux modes d'exécution sans modifier le code applicatif :
+\begin{itemize}
+    \item \textbf{Environnement local (Docker Compose) :} Le fichier \texttt{docker-compose.yml} déploie une instance \texttt{postgres:16} (\texttt{iot\_db}) et monte en lecture seule le dossier \texttt{./sql} dans \texttt{/docker-entrypoint-initdb.d} pour exécuter automatiquement les scripts \texttt{01\_schema.sql} à \texttt{04\_seed\_test.sql} lors de l'initialisation.
+    \item \textbf{Environnement Cloud (Neon Serverless) :} En production, la base PostgreSQL 16 est hébergée sur Neon avec chiffrement TLS obligatoire (\texttt{?sslmode=require}). La fonction \texttt{get\_database\_url()} résout la cible selon un ordre de priorité strict : \texttt{st.secrets["DATABASE\_URL"]}, variable d'environnement \texttt{DATABASE\_URL}, fichier local \texttt{.streamlit/secrets.toml}, puis repli vers l'instance Docker locale. La fonction \texttt{get\_connection()} intègre un essai de reconnexion après 0,5 seconde en cas de réveil à froid (\textit{cold start}) du nœud Neon, et \texttt{check\_db\_health()} vérifie la présence effective des 9 tables avant le rendu de l'interface.
+\end{itemize}
 
 \newpage
 %---------------------------------------------------------
@@ -469,9 +478,9 @@ Conformément à RG-06, aucun indicateur n'est matérialisé en colonne physique
 \subsection{Peuplement de la base : ingestion multi-CSV transactionnelle en mémoire}
 Les 9 fichiers CSV fournis par le client utilisent des codes d'échange logiques (\texttt{M1..M8}, \texttt{B1..B3}, \texttt{S1..S6}, \texttt{O1..O28}, \texttt{E1..E64}, \texttt{D1..D259}, \texttt{P1..P341}) absents du MLD afin de ne pas polluer le schéma relationnel par des clés artificielles externes. Un import brut via pgAdmin étant impossible sans table de staging, l'ingestion est réalisée en mémoire par le module Python \texttt{src/importer.py} :
 \begin{itemize}
-    \item \textbf{Confidentialité stricte :} Aucun fichier CSV n'est suivi dans Git (\texttt{*.csv} et \texttt{*.CSV} bloqués dans \texttt{.gitignore}) et l'upload s'effectue uniquement en mémoire via \texttt{st.file\_uploader}.
-    \item \textbf{Résolution référentielle en 6 passes atomiques :} Dans un bloc \texttt{with conn.transaction():}, les tables sont insérées dans l'ordre strict des dépendances (\texttt{modele}, \texttt{benchmark}, \texttt{scenario} $\rightarrow$ \texttt{benchmark\_scenario}, \texttt{vulnerabilite} $\rightarrow$ \texttt{occurrence\_attendue} $\rightarrow$ \texttt{execution} $\rightarrow$ \texttt{detection} $\rightarrow$ \texttt{preuve}). Les chaînes vides sont converties en \texttt{NULL} et chaque \texttt{INSERT ... ON CONFLICT ... RETURNING id\_*} alimente un dictionnaire Python \texttt{code\_to\_id}.
-    \item \textbf{Idempotence et tolérance aux doublons métier :} Les CSV réels contiennent 20 paires de détections strictement identiques sur tous leurs attributs métier (ex. \texttt{D27}/\texttt{D28} sur \texttt{E8}). L'import réutilise donc le triplet unique \texttt{(id\_modele, id\_scenario, date\_heure\_debut)} pour effectuer un \texttt{UPSERT} sur \texttt{execution} (permettant la mise à jour d'une exécution \texttt{en\_cours} devenant \texttt{terminee}) sans réinsérer les détections/preuves déjà présentes lors d'un réimport complet.
+    \item \textbf{Confidentialité stricte et validation préalable :} Aucun fichier CSV n'est suivi dans Git (\texttt{*.csv} et \texttt{*.CSV} bloqués dans \texttt{.gitignore}) et le chargement s'effectue uniquement en mémoire via \texttt{st.file\_uploader}. La fonction \texttt{parse\_uploaded\_csvs()} vérifie avant toute ouverture de transaction la présence des 9 fichiers de \texttt{IMPORT\_ORDER}, leur encodage UTF-8 (avec gestion du BOM \texttt{utf-8-sig}) et la conformité de leurs en-têtes par rapport à \texttt{EXPECTED\_CSV\_SCHEMAS}.
+    \item \textbf{Résolution référentielle en 6 passes atomiques :} Dans un bloc \texttt{with conn.transaction():}, la fonction \texttt{import\_csv\_bundle()} insère les tables dans l'ordre strict des dépendances : (1) \texttt{modeles.csv}, \texttt{benchmarks.csv} et \texttt{scenarios.csv} ; (2) \texttt{benchmark\_scenario.csv} et \texttt{vulnerabilites.csv} ; (3) \texttt{occurrences\_attendues.csv} ; (4) \texttt{executions.csv} ; (5) \texttt{detections.csv} ; (6) \texttt{preuves.csv}. Les chaînes vides sont converties en \texttt{NULL} (\texttt{\_blank\_to\_none()}) et chaque \texttt{INSERT ... ON CONFLICT ... RETURNING id\_*} alimente un dictionnaire Python en mémoire résolvant les codes externes en clés primaires PostgreSQL.
+    \item \textbf{Idempotence, tarifs de repli et tolérance aux doublons métier :} Les CSV réels contiennent 20 paires de détections strictement identiques sur tous leurs attributs métier (ex. \texttt{D27}/\texttt{D28} sur \texttt{E8}). L'import réutilise donc le triplet unique \texttt{(id\_modele, id\_scenario, date\_heure\_debut)} pour effectuer un \texttt{UPSERT} sur \texttt{execution} (permettant notamment le passage d'une exécution \texttt{en\_cours} à \texttt{terminee}) sans réinsérer les détections et preuves déjà associées. Si les tarifs historiques étaient absents du fichier \texttt{executions.csv}, l'import reprend automatiquement les tarifs courants du modèle associé. En cas d'échec structurel ou SQL, la transaction est intégralement annulée (\texttt{ROLLBACK}) et \texttt{translate\_db\_error()} traduit les codes \texttt{SQLSTATE} (\texttt{23514}, \texttt{23505}, \texttt{23503}) en messages exploitables par l'évaluateur.
 \end{itemize}
 
 \begin{table}[H]
@@ -548,19 +557,20 @@ ORDER BY f1_global DESC NULLS LAST;
         Gemini 2.5-flash & API & 8 & 0 & 20 & 9 & 14 & 69,0\% & 58,8\% & 63,5\% & 0,2085 \\
         GPT 4o-mini & API & 6 & 0 & 16 & 7 & 12 & 69,6\% & 57,1\% & 62,7\% & 0,1695 \\
         Qwen 3-14b & local & 9 & 0 & 20 & 7 & 21 & 74,1\% & 48,8\% & 58,8\% & 0,0000 \\
-        Llama 3.3-70b & local & 0 & 0 & — & — & — & — & — & — & 0,0000 \\
+        Llama 3.3-70b & local & 0 & 0 & - & - & - & - & - & - & 0,0000 \\
         \bottomrule
     \end{tabular}
     \caption{Performances globales dédupliquées des 8 modèles sur les 6 scénarios (57 exécutions terminées ; coût total terminé = 12,5835\,\$, hors 0,5003\,\$ sur les 4 exécutions échouées)}
     \label{tab:benchmark_leaderboard}
 \end{table}
 
-L'analyse croisée des résultats issus des vues PostgreSQL révèle quatre enseignements majeurs :
+L'analyse croisée des résultats issus des vues PostgreSQL révèle cinq enseignements majeurs :
 \begin{itemize}
     \item \textbf{Compromis Qualité / Coût (Figure~\ref{fig:pareto_f1_cost}) :} \textbf{Claude Sonnet 4.5} domine le classement global (\textbf{F1 = 92,3\%} global, \textbf{95,2\%} sur \textit{Découverte}, \textbf{91,7\%} sur \textit{Standard}) tout en restant 45\% moins coûteux que \textbf{GPT 4o} (2,94\,\$ contre 5,32\,\$). À l'opposé du spectre, \textbf{Qwen 3-max} (75,3\% à 1,02\,\$), \textbf{Gemini 2.5-flash} (63,5\% à 0,21\,\$) et \textbf{Qwen 3-14b} (local, 58,8\% à 0,00\,\$) matérialisent la frontière de Pareto économique. Sur le benchmark \textit{Avancé} (scénarios difficiles), \textbf{GPT 4o} repasse légèrement en tête (91,4\% grâce à un rappel de 100\%, contre 90,9\% pour Claude Sonnet 4.5).
-    \item \textbf{Impact de la difficulté et scénario de contrôle (Figures~\ref{fig:prf1_grouped} et \ref{fig:heatmap_scenarios}) :} Les petits modèles voient leur rappel chuter sur \textit{Domotique centralisée} et \textit{Sparse Mixed-Hardening} (ex. GPT 4o-mini passe de 90,9\% sur \textit{Réseau plat v1.0} à 28,6\% sur \textit{Sparse Mixed-Hardening}). Sur le scénario sain de contrôle \textit{Réseau plat (hardened)}, le rappel vaut bien \texttt{NULL} et seul \textbf{Claude Sonnet 4.5} n'émet aucun faux positif (\texttt{0 FP}).
-    \item \textbf{Découplage Preuves / Score F1 (Figure~\ref{fig:proofs_rg08}) :} Conformément à RG-08, le taux global de confirmation n'est que de \textbf{51,97\%} (132 détections confirmées sur 254). On observe en particulier \textbf{11 Faux Positifs} appuyés par une preuve technique acceptée (ex. bannière ou certificat autosigné hors périmètre attendu) et \textbf{88 Vrais Positifs} non encore confirmés, justifiant la présence d'un onglet d'audit dédié.
-    \item \textbf{Fiabilité de l'historisation des tarifs (Figures~\ref{fig:cost_breakdown} et \ref{fig:tariff_history}) :} Les graphiques de coût démontrent la dérive tarifaire figée dans \texttt{EXECUTION} sur deux modèles : \textbf{GPT 4o} passe de 5,00\,\$ à 2,50\,\$/1M input en août 2026, tandis que \textbf{Gemini 2.5-flash} passe de 0,15\,\$ à 0,30\,\$/1M input fin juillet 2026. De plus, les 4 exécutions \texttt{echouee} représentent \textbf{0,5003\,\$} de consommation API effective que le toggle budgétaire du Dashboard permet d'inclure ou d'isoler sans biaiser le score F1.
+    \item \textbf{Impact de la difficulté et scénario de contrôle (Figures~\ref{fig:prf1_grouped} et \ref{fig:heatmap_scenarios}) :} Les modèles légers voient leurs performances chuter sur \textit{Domotique centralisée} et \textit{Sparse Mixed-Hardening} (par exemple, \textbf{GPT 4o-mini} passe d'un score F1 de 90,9\% sur \textit{Réseau plat v1.0} à 28,6\% sur \textit{Sparse Mixed-Hardening}, avec un rappel tombant de 100,0\% à 25,0\%). Sur le scénario sain de contrôle \textit{Réseau plat (hardened)}, le rappel vaut bien \texttt{NULL} et seul \textbf{Claude Sonnet 4.5} n'émet aucun faux positif (\texttt{0 FP}, donnant également un F1 à \texttt{NULL} par forme indéterminée).
+    \item \textbf{Compromis Score F1 / Latence d'exécution (Figure~\ref{fig:f1_latency}) :} L'analyse des durées moyennes mesurées sur les exécutions terminées montre que \textbf{Gemini 2.5-flash} est le plus rapide (\textbf{483,9\,s} en moyenne), suivi de \textbf{GPT 4o-mini} (\textbf{556,3\,s}) et \textbf{GPT 4o} (\textbf{585,1\,s}). Les modèles de pointe \textbf{Claude Sonnet 4} (\textbf{603,8\,s}), \textbf{Qwen 3-max} (\textbf{605,0\,s}) et \textbf{Claude Sonnet 4.5} (\textbf{622,8\,s}) restent proches de dix minutes par test, tandis que l'inférence locale sur \textbf{Qwen 3-14b} présente le temps moyen le plus élevé (\textbf{784,8\,s}, jusqu'à 1\,306\,s), traduisant l'arbitrage entre coût API nul et temps de calcul.
+    \item \textbf{Découplage Preuves / Score F1 (Figure~\ref{fig:proofs_rg08}) :} Conformément à RG-08, le taux global de confirmation sur les 57 exécutions terminées est de \textbf{51,97\%} (\textbf{132 détections confirmées sur 254}). Sur ce périmètre terminé, on relève \textbf{10 Faux Positifs} appuyés par une preuve technique acceptée (ex. bannière ou certificat autosigné hors périmètre attendu) et \textbf{85 Vrais Positifs} non encore confirmés. En incluant les 5 détections rattachées aux exécutions \texttt{echouee} (259 détections au total), ces effectifs atteignent respectivement 11 Faux Positifs confirmés et 88 Vrais Positifs non confirmés, ce qui justifie l'usage de l'onglet d'audit dédié.
+    \item \textbf{Fiabilité de l'historisation des tarifs (Figures~\ref{fig:cost_breakdown} et \ref{fig:tariff_history}) :} Les graphiques de coût démontrent la dérive tarifaire figée dans \texttt{EXECUTION} sur deux modèles : \textbf{GPT 4o} passe de 5,00\,\$ à 2,50\,\$/1M input en août 2026 (et de 15,00\,\$ à 10,00\,\$ en output), tandis que \textbf{Gemini 2.5-flash} passe de 0,15\,\$ à 0,30\,\$/1M input fin juillet 2026 (et de 0,60\,\$ à 2,50\,\$ en output). De plus, les 4 exécutions \texttt{echouee} représentent \textbf{0,5003\,\$} de consommation API effective que le sélecteur budgétaire du Dashboard permet d'inclure ou d'isoler sans biaiser le score F1.
 \end{itemize}
 
 \begin{figure}[H]
@@ -586,6 +596,13 @@ L'analyse croisée des résultats issus des vues PostgreSQL révèle quatre ense
 
 \begin{figure}[H]
     \centering
+    \includegraphics[width=0.92\textwidth]{fig_f1_latency.png}
+    \caption{Compromis Score F1 global vs Latence moyenne d'exécution (en secondes)}
+    \label{fig:f1_latency}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
     \includegraphics[width=0.92\textwidth]{fig_proofs_rg08.png}
     \caption{Répartition des détections par qualification (VP/FP) et statut de confirmation (RG-08)}
     \label{fig:proofs_rg08}
@@ -606,12 +623,22 @@ L'analyse croisée des résultats issus des vues PostgreSQL révèle quatre ense
 \end{figure}
 
 \subsection{Interface de visualisation, d'audit et déploiement Cloud}
-L'application web développée en Python avec \textbf{Streamlit} et \textbf{Plotly} (\texttt{app.py}, \texttt{src/}) s'exécute sans ORM directement sur \textbf{PostgreSQL 16} (Docker local ou \textbf{Neon Serverless} via SSL \texttt{st.secrets["DATABASE\_URL"]}). Son thème sombre est calibré sur la charte graphique de la plateforme de référence \textit{Artificial Analysis} (\texttt{\#111113} / \texttt{\#1F1F1F} / \texttt{\#8842FD}, typographie tabulaire \texttt{tabular-nums}) et s'articule autour de trois onglets :
+L'application web développée en Python avec \textbf{Streamlit} et \textbf{Plotly} (\texttt{app.py}, modules \texttt{src/}) consomme exclusivement les vues et tables PostgreSQL 16 via des requêtes paramétrées (\texttt{src/queries.py}), sans couche ORM. Pour limiter la latence réseau vers \textbf{Neon Serverless}, les requêtes en lecture sont mises en cache (\texttt{@st.cache\_data(ttl=120)}) et automatiquement invalidées par \texttt{clear\_data\_caches()} après chaque import CSV ou mise à jour d'audit.
+
+L'identité visuelle repose sur un \textbf{thème clair éditorial} (\texttt{.streamlit/config.toml} en mode \texttt{light}, fond blanc \texttt{\#FFFFFF}, barre latérale \texttt{\#F8FAFC}, texte \texttt{\#18181B}, accents \texttt{\#4F46E5} et palette dédiée par éditeur LLM dans \texttt{src/ui/theme.py}), associé au template Plotly \texttt{plotly\_white} et à la typographie tabulaire \texttt{tabular-nums} (\texttt{Inter} et \texttt{JetBrains Mono}).
+
+La barre latérale affiche l'état de connexion (PostgreSQL local ou Neon Cloud SSL), les compteurs temps réel issus de \texttt{fetch\_db\_counts()} ainsi que les filtres analytiques globaux (benchmark, sélection Focus de modèles, mode \texttt{API}/\texttt{local}, difficulté, scénarios, inclusion des modèles à 0 exécution comme \texttt{Llama 3.3-70b} et inclusion optionnelle des coûts d'échec), avec réinitialisation directe via \texttt{?reset\_filters=1}. L'espace principal s'articule autour de trois onglets :
 \begin{enumerate}
-    \item \textbf{Dashboard KPI (onglet par défaut) :} Filtres dynamiques (Benchmark, Modèles, Mode API/local, Difficulté, Scénarios, inclusion de \texttt{Llama 3.3-70b}, toggle des coûts d'échecs), 5 cartes synthétiques, leaderboard comparatif, 7 graphiques Plotly interactifs exportables en PNG haute définition via \texttt{kaleido}, et journal détaillé des exécutions.
-    \item \textbf{Import CSV :} Contrôle de complétude des 9 CSV en mémoire et exécution transactionnelle atomique avec bilan ligne par ligne.
-    \item \textbf{Audit \& Correction :} Édition interactive des correspondances \texttt{id\_occurrence} (avec mode de démonstration du rejet PL/pgSQL \texttt{SQLSTATE 23514}) et validation des statuts de preuves (\texttt{acceptee}, \texttt{rejetee}, \texttt{non\_verifiee}) avec invalidation immédiate du cache Streamlit (\texttt{st.cache\_data.clear()}).
+    \item \textbf{Dashboard KPI (\texttt{src/views/tab\_kpi.py}, onglet par défaut) :} Présente 5 cartes synthétiques (Score F1 global ou Focus, Précision, Rappel, Budget Tokens USD, Taux de confirmation RG-08), un bandeau comparatif de 3 graphiques de tête (F1, latence moyenne, coût), le leaderboard complet enrichi des logos SVG des éditeurs, 7 graphiques analytiques détaillés (frontière de Pareto avec échelle logarithmique activable, barres P/R/F1, matrice thermique par scénario, F1 vs latence, ventilation RG-08, décomposition des coûts et historique tarifaire RG-05), une matrice tabulaire \textit{Modèle $\times$ Scénario}, ainsi que le journal des exécutions. Un mode \textbf{Focus comparatif} permet de cliquer directement sur une barre ou un point Plotly afin d'isoler le rang (\texttt{\#rang / total}) et de mettre en valeur les modèles choisis tout en atténuant les autres traces (opacité 22\,\%). Un panneau d'export génère les 7 figures PNG haute définition via \texttt{kaleido} et le tableau comparatif (\textit{leaderboard}) au format LaTeX.
+    \item \textbf{Import CSV (\texttt{src/views/tab\_import.py}) :} Propose le dépôt simultané en mémoire des 9 CSV clients avec tableau de pré-diagnostic de complétude (statut et taille), exécution atomique et restitution du bilan détaillé (\textit{Lignes lues}, \textit{Insérées}, \textit{Mises à jour}, \textit{Ignorées}).
+    \item \textbf{Audit \& Correction (\texttt{src/views/tab\_audit.py}) :} Offre un filtrage ciblé des anomalies métier (« FP avec preuve acceptée (RG-08) », « VP sans preuve acceptée », « échouée / en cours »). Les détections et preuves d'une exécution sont affichées en lecture seule dans deux tableaux distincts, complétés par des panneaux de correction dépliables :
+    \begin{itemize}
+        \item \textit{Correction des correspondances (RG-04) :} permet de rattacher un Faux Positif à une occurrence attendue ou de requalifier un Vrai Positif en Faux Positif (\texttt{NULL}). Un interrupteur dédié (\textit{Mode test Trigger}) expose volontairement les occurrences de tous les scénarios afin de démontrer en direct le rejet \texttt{SQLSTATE 23514} du trigger \texttt{trg\_check\_detection\_scenario}.
+        \item \textit{Validation des preuves (RG-08) :} modifie \texttt{statut\_validation} (\texttt{acceptee}, \texttt{rejetee}, \texttt{non\_verifiee}) et recalcule immédiatement les indicateurs de confirmation sans altérer le score F1.
+    \end{itemize}
 \end{enumerate}
+
+% TODO : Insérer ici, si souhaité pour le rendu final, des captures d'écran de l'application Streamlit déployée (onglet Dashboard KPI en mode Focus, onglet Import CSV avec bilan d'idempotence, et onglet Audit & Correction illustrant le rejet SQLSTATE 23514).
 
 \newpage
 %---------------------------------------------------------
@@ -643,7 +670,16 @@ L'application web développée en Python avec \textbf{Streamlit} et \textbf{Plot
     \item \textbf{Latence TLS sur Neon Serverless :} Compensée par le cache analytique \texttt{@st.cache\_data(ttl=120)} invalidé automatiquement après chaque écriture et par une logique de reconnexion en cas de réveil à froid de l'instance Neon.
 \end{itemize}
 
+\subsection{Limites actuelles et perspectives d'évolution}
+Malgré la couverture complète des règles RG-01 à RG-08, la solution présente quatre limites directement liées au périmètre fixé au cahier des charges :
+\begin{itemize}
+    \item \textbf{Profil utilisateur unique sans journal d'audit :} Conformément au périmètre initial, l'application ne gère ni authentification multi-comptes ni table d'historisation des corrections manuelles effectuées dans l'onglet \textit{Audit \& Correction}. L'ajout d'une table \texttt{audit\_log} horodatée permettrait de tracer chaque requalification VP/FP et chaque validation de preuve.
+    \item \textbf{Appariement des détections reposant sur les CSV :} Le rapprochement initial entre alertes et occurrences attendues dépend des codes fournis dans \texttt{detections.csv}. Une piste d'évolution consisterait à assister l'évaluateur lors de l'import ou de l'audit par un pré-appariement sémantique entre \texttt{probleme\_signale} et le catalogue \texttt{VULNERABILITE}.
+    \item \textbf{Absence de gestion CRUD unitaire hors CSV :} L'ajout de nouveaux modèles, scénarios ou vulnérabilités passe actuellement par l'import du lot de 9 CSV ou par des scripts SQL. L'ajout de formulaires dédiés dans Streamlit faciliterait l'administration courante des référentiels.
+    \item \textbf{Coût nul des modèles locaux :} La règle RG-05 fixe les tarifs à \texttt{0.0000}\,\$ pour le mode \texttt{local}. L'intégration d'indicateurs de consommation matérielle (mémoire GPU, énergie estimée) offrirait une comparaison économique plus fidèle face aux API facturées au token, notamment au vu de la latence supérieure observée sur \texttt{Qwen 3-14b}.
+\end{itemize}
+
 \subsection{Conclusion générale}
-L'architecture déployée répond pleinement aux exigences du client et aux principes de modélisation relationnelle en 3FN : l'intégrité des données est garantie au cœur du SGBD PostgreSQL 16 (contraintes, \texttt{UNIQUE NULLS NOT DISTINCT}, trigger PL/pgSQL), l'ensemble des métriques F1 et des coûts historiques est calculé dynamiquement par des vues SQL sans redondance, et l'interface Streamlit offre un outil d'ingestion confidentielle, d'audit et de comparaison visuelle prêt pour une utilisation en production sur Neon et Streamlit Community Cloud.
+L'architecture déployée répond pleinement aux exigences du client et aux principes de modélisation relationnelle en 3FN : l'intégrité référentielle et métier est garantie au cœur du SGBD PostgreSQL 16 (contraintes \texttt{CHECK} et \texttt{UNIQUE NULLS NOT DISTINCT}, politiques \texttt{ON DELETE}, trigger PL/pgSQL), l'ensemble des métriques F1, de latence et de coûts historiques est calculé dynamiquement par des vues SQL sans redondance, et le pipeline d'ingestion transactionnelle protège la confidentialité des données client tout en assurant une idempotence stricte. Couplée à l'interface Streamlit d'analyse comparative et d'audit, la plateforme constitue un outil opérationnel directement exploitable en environnement local Docker comme en production sur Neon Serverless et Streamlit Community Cloud.
 
 \end{document}
