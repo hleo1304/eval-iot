@@ -5,14 +5,14 @@ from __future__ import annotations
 import io
 import math
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 import zipfile
 
 import pandas as pd
 import plotly.graph_objects as go
 
 from src.ui.logos import get_provider_logo_uri
-from src.ui.theme import AA_PALETTE, MONO_STACK, get_provider_color
+from src.ui.theme import AA_PALETTE, MONO_STACK, build_provider_color_map, get_provider_color
 
 # Configuration statique par défaut : modebar masquée et zoom désactivé (barres, lignes, heatmaps)
 PLOTLY_CONFIG: dict[str, Any] = {
@@ -174,18 +174,23 @@ def _add_bar_provider_logos(
     labels: list[str],
     editeurs: list[str],
     opacities: list[float] | None = None,
+    sizex: float = 0.46,
+    color_map: Mapping[str, str] | None = None,
 ) -> None:
-    """Place le petit logo SVG de l'éditeur juste sous chaque barre (au-dessus du label incliné)."""
+    """Place le petit logo SVG de l'éditeur (ou badge carré coloré) juste sous chaque barre."""
     for idx, (lbl, ed) in enumerate(zip(labels, editeurs)):
+        ed_str = str(ed)
+        fb_color = get_provider_color(ed_str, color_map=color_map)
+        uri = get_provider_logo_uri(ed_str, fallback_color=fb_color)
         op = opacities[idx] if opacities and idx < len(opacities) else 1.0
         fig.add_layout_image(
             dict(
-                source=get_provider_logo_uri(str(ed)),
+                source=uri,
                 xref="x",
                 yref="paper",
                 x=lbl,
                 y=-0.02,
-                sizex=0.46,
+                sizex=sizex,
                 sizey=0.062,
                 xanchor="center",
                 yanchor="top",
@@ -193,6 +198,55 @@ def _add_bar_provider_logos(
                 layer="above",
             )
         )
+
+
+def _finalize_top_bar_chart(
+    fig: go.Figure,
+    labels: list[str],
+    editeurs: list[str],
+    opacities: list[float],
+    title: str,
+    subtitle: str,
+    yaxis_title: str,
+    color_map: Mapping[str, str] | None = None,
+) -> None:
+    """Applique la mise en page commune et adaptative aux cartes graphiques du bandeau supérieur."""
+    dense = len(labels) > 8
+    apply_aa_layout(
+        fig,
+        title=title,
+        subtitle=subtitle,
+        height=445 if dense else 430,
+        show_legend=False,
+        yaxis_title=yaxis_title,
+        lock_axes=True,
+    )
+    fig.update_layout(margin=dict(l=48, r=18, t=64, b=114 if dense else 88))
+    fig.update_xaxes(
+        tickangle=-38 if dense else -28,
+        showgrid=False,
+        ticklabelstandoff=28,
+        tickfont=dict(size=9.5 if dense else 11, color="#18181B", family=MONO_STACK),
+    )
+    _apply_top_bar_column_hover(fig)
+    _add_bar_provider_logos(
+        fig,
+        labels,
+        editeurs,
+        opacities,
+        sizex=0.35 if dense else 0.46,
+        color_map=color_map,
+    )
+
+
+def _apply_dense_xaxis_if_needed(fig: go.Figure, n_items: int) -> None:
+    """Incline les labels X lorsque plus de 8 modèles sont affichés afin d'éviter les chevauchements."""
+    if n_items > 8:
+        fig.update_xaxes(
+            tickangle=-30,
+            tickfont=dict(size=9.5, color="#18181B", family=MONO_STACK),
+        )
+        fig.update_layout(margin=dict(b=118), legend=dict(y=-0.32))
 
 
 # ============================================================================
@@ -203,6 +257,7 @@ def _add_bar_provider_logos(
 def build_top_f1_bar_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
+    provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
     """Carte 1 (Haut) : Score F1 (%) par modèle avec trace overlay invisible pleine hauteur."""
     fig = go.Figure()
@@ -219,8 +274,9 @@ def build_top_f1_bar_chart(
 
     labels = (valid["nom_modele"].astype(str) + " " + valid["modele_version"].astype(str)).tolist()
     editeurs = valid["editeur"].astype(str).tolist()
+    cmap = provider_color_map if provider_color_map is not None else build_provider_color_map(editeurs)
     model_ids = [_safe_int(mid) for mid in valid["id_modele"]]
-    colors = [get_provider_color(ed) for ed in editeurs]
+    colors = [get_provider_color(ed, color_map=cmap) for ed in editeurs]
     vals = (valid["f1_global"] * 100.0).astype(float).tolist()
     opacities = [_model_opacity(mid, focus_model_ids, 1.0) for mid in valid["id_modele"]]
     text_colors = [
@@ -253,33 +309,31 @@ def build_top_f1_bar_chart(
             text=[f"{v:.1f}%" for v in vals],
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=12, color=text_colors, family=MONO_STACK),
+            textfont=dict(size=10 if len(labels) > 8 else 12, color=text_colors, family=MONO_STACK),
             customdata=hover_customdata,
             hoverinfo="skip",
             showlegend=False,
         )
     )
 
-    apply_aa_layout(
+    _finalize_top_bar_chart(
         fig,
+        labels=labels,
+        editeurs=editeurs,
+        opacities=opacities,
         title="Score F1 (%)",
         subtitle="Qualité globale de détection",
-        height=430,
-        show_legend=False,
         yaxis_title="Score F1 (%)",
-        lock_axes=True,
+        color_map=cmap,
     )
-    fig.update_layout(margin=dict(l=48, r=18, t=64, b=88))
-    fig.update_xaxes(tickangle=-28, showgrid=False, ticklabelstandoff=28)
     fig.update_yaxes(range=[0, 118], ticksuffix="%")
-    _apply_top_bar_column_hover(fig)
-    _add_bar_provider_logos(fig, labels, editeurs, opacities)
     return fig
 
 
 def build_top_latency_bar_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
+    provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
     """Carte 2 (Haut) : Latence moyenne (s) par modèle avec trace de fond pleine hauteur en index 0."""
     fig = go.Figure()
@@ -296,8 +350,9 @@ def build_top_latency_bar_chart(
 
     labels = (valid["nom_modele"].astype(str) + " " + valid["modele_version"].astype(str)).tolist()
     editeurs = valid["editeur"].astype(str).tolist()
+    cmap = provider_color_map if provider_color_map is not None else build_provider_color_map(editeurs)
     model_ids = [_safe_int(mid) for mid in valid["id_modele"]]
-    colors = [get_provider_color(ed) for ed in editeurs]
+    colors = [get_provider_color(ed, color_map=cmap) for ed in editeurs]
     vals = valid["duree_moyenne_secondes"].astype(float).tolist()
     opacities = [_model_opacity(mid, focus_model_ids, 1.0) for mid in valid["id_modele"]]
     text_colors = [
@@ -330,27 +385,24 @@ def build_top_latency_bar_chart(
             text=[f"{v:.0f}s" for v in vals],
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=12, color=text_colors, family=MONO_STACK),
+            textfont=dict(size=10 if len(labels) > 8 else 12, color=text_colors, family=MONO_STACK),
             customdata=hover_customdata,
             hoverinfo="skip",
             showlegend=False,
         )
     )
 
-    apply_aa_layout(
+    _finalize_top_bar_chart(
         fig,
+        labels=labels,
+        editeurs=editeurs,
+        opacities=opacities,
         title="Latence moyenne (s)",
         subtitle="Durée moyenne d'une exécution",
-        height=430,
-        show_legend=False,
         yaxis_title="Secondes (s)",
-        lock_axes=True,
+        color_map=cmap,
     )
-    fig.update_layout(margin=dict(l=48, r=18, t=64, b=88))
-    fig.update_xaxes(tickangle=-28, showgrid=False, ticklabelstandoff=28)
     fig.update_yaxes(range=[0, max_y * 1.24], ticksuffix="s")
-    _apply_top_bar_column_hover(fig)
-    _add_bar_provider_logos(fig, labels, editeurs, opacities)
     return fig
 
 
@@ -358,6 +410,7 @@ def build_top_cost_bar_chart(
     df_bench: pd.DataFrame,
     include_failed_cost: bool = False,
     focus_model_ids: set[int] | None = None,
+    provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
     """Carte 3 (Haut) : Coût total (USD) par modèle avec trace de fond pleine hauteur en index 0."""
     fig = go.Figure()
@@ -375,8 +428,9 @@ def build_top_cost_bar_chart(
 
     labels = (valid["nom_modele"].astype(str) + " " + valid["modele_version"].astype(str)).tolist()
     editeurs = valid["editeur"].astype(str).tolist()
+    cmap = provider_color_map if provider_color_map is not None else build_provider_color_map(editeurs)
     model_ids = [_safe_int(mid) for mid in valid["id_modele"]]
-    colors = [get_provider_color(ed) for ed in editeurs]
+    colors = [get_provider_color(ed, color_map=cmap) for ed in editeurs]
     vals = valid[cost_col].astype(float).tolist()
     opacities = [_model_opacity(mid, focus_model_ids, 1.0) for mid in valid["id_modele"]]
     text_colors = [
@@ -409,27 +463,24 @@ def build_top_cost_bar_chart(
             text=[f"${v:.2f}" for v in vals],
             textposition="outside",
             cliponaxis=False,
-            textfont=dict(size=12, color=text_colors, family=MONO_STACK),
+            textfont=dict(size=10 if len(labels) > 8 else 12, color=text_colors, family=MONO_STACK),
             customdata=hover_customdata,
             hoverinfo="skip",
             showlegend=False,
         )
     )
 
-    apply_aa_layout(
+    _finalize_top_bar_chart(
         fig,
+        labels=labels,
+        editeurs=editeurs,
+        opacities=opacities,
         title="Coût total (USD)",
         subtitle="Budget cumulé",
-        height=430,
-        show_legend=False,
         yaxis_title="Coût (USD)",
-        lock_axes=True,
+        color_map=cmap,
     )
-    fig.update_layout(margin=dict(l=48, r=18, t=64, b=88))
-    fig.update_xaxes(tickangle=-28, showgrid=False, ticklabelstandoff=28)
     fig.update_yaxes(range=[0, max_y * 1.24], tickprefix="$")
-    _apply_top_bar_column_hover(fig)
-    _add_bar_provider_logos(fig, labels, editeurs, opacities)
     return fig
 
 
@@ -518,6 +569,7 @@ def build_pareto_f1_cost_chart(
     include_failed_cost: bool = False,
     log_x: bool = True,
     focus_model_ids: set[int] | None = None,
+    provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
     """Graphe Pareto : points circulaires uniformes (size=10), couleurs éditeur, Quadrant optimal & marges 12 %."""
     fig = go.Figure()
@@ -595,6 +647,11 @@ def build_pareto_f1_cost_chart(
         )
 
     pos_map = _compute_smart_text_positions(valid, "x_plot", "f1_pct", log_x=log_x)
+    cmap = (
+        provider_color_map
+        if provider_color_map is not None
+        else build_provider_color_map(valid["editeur"].astype(str).tolist())
+    )
 
     for editeur, group in valid.groupby("editeur", sort=False):
         opacities = [_model_opacity(mid, focus_model_ids, 0.96) for mid in group["id_modele"]]
@@ -629,7 +686,7 @@ def build_pareto_f1_cost_chart(
                 marker=dict(
                     size=10,
                     symbol="circle",
-                    color=get_provider_color(str(editeur)),
+                    color=get_provider_color(str(editeur), color_map=cmap),
                     opacity=opacities,
                     line=dict(width=1.5, color="#FFFFFF"),
                 ),
@@ -738,6 +795,7 @@ def build_prf1_grouped_chart(
     fig.update_layout(barmode="group", bargap=0.22, bargroupgap=0.08, hovermode="closest")
     fig.update_xaxes(showgrid=False, showspikes=False)
     fig.update_yaxes(range=[0, 116], ticksuffix="%")
+    _apply_dense_xaxis_if_needed(fig, len(labels))
     return fig
 
 
@@ -786,6 +844,16 @@ def build_scenario_heatmap_chart(
     hover_vals: list[list[str]] = []
     annotations: list[dict[str, Any]] = []
 
+    n_cols = len(x_labels)
+    n_rows = len(models_order)
+    cell_font_size = 11 if n_cols <= 6 else (9.5 if n_cols <= 8 else 8.5)
+    dyn_height = max(490, n_rows * 34 + 190)
+    cell_gap = 4 if n_cols <= 7 else 2
+    x_tick_angle = -18 if n_cols <= 6 else -35
+    x_tick_size = 11 if n_cols <= 6 else 9.5
+    max_model_len = max((len(m) for m in models_order), default=12)
+    left_margin = 146 if max_model_len <= 22 else 178
+
     lookup = {
         (str(row["modele_label"]), str(row["scenario_label"])): row
         for _, row in work.iterrows()
@@ -814,7 +882,7 @@ def build_scenario_heatmap_chart(
             else:
                 f1_pct = _safe_float(rec["f1_score"]) * 100.0
                 z_val = f1_pct
-                cell_txt = f"{f1_pct:.1f}%"
+                cell_txt = f"{f1_pct:.0f}%" if n_cols > 8 else f"{f1_pct:.1f}%"
                 vp_n = _safe_int(rec["sum_vp"])
                 fp_n = _safe_int(rec["sum_fp"])
                 fn_n = _safe_int(rec["sum_fn"])
@@ -839,7 +907,7 @@ def build_scenario_heatmap_chart(
                     showarrow=False,
                     font=dict(
                         family=MONO_STACK,
-                        size=11,
+                        size=cell_font_size,
                         color=txt_color,
                     ),
                 )
@@ -862,8 +930,8 @@ def build_scenario_heatmap_chart(
             ],
             zmin=0,
             zmax=100,
-            xgap=4,
-            ygap=4,
+            xgap=cell_gap,
+            ygap=cell_gap,
             colorbar=dict(
                 title=dict(text="F1 %", font=dict(color="#18181B", size=11)),
                 tickfont=dict(color="#18181B", family=MONO_STACK, size=10),
@@ -875,15 +943,22 @@ def build_scenario_heatmap_chart(
         fig,
         title="Matrice de performance par Scénario (F1 % & Contrôle FP)",
         subtitle="Score F1 (%) par scénario et Faux Positifs sur contrôle",
-        height=490,
+        height=dyn_height,
         show_legend=False,
         lock_axes=True,
     )
     fig.update_layout(
         annotations=annotations,
-        margin=dict(l=146, r=18, t=64, b=88),
+        margin=dict(l=left_margin, r=18, t=64, b=120 if n_cols > 6 else 88),
     )
-    fig.update_xaxes(showgrid=False, tickangle=-18, automargin=True, fixedrange=True, showspikes=False)
+    fig.update_xaxes(
+        showgrid=False,
+        tickangle=x_tick_angle,
+        tickfont=dict(size=x_tick_size, color="#18181B", family=MONO_STACK),
+        automargin=True,
+        fixedrange=True,
+        showspikes=False,
+    )
     fig.update_yaxes(showgrid=False, automargin=True, fixedrange=True, showspikes=False)
     return fig
 
@@ -891,6 +966,7 @@ def build_scenario_heatmap_chart(
 def build_f1_vs_latency_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
+    provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
     """Graphe 4 : Compromis Score F1 vs Durée moyenne d'exécution (min) : points circulaires & couleurs éditeurs."""
     fig = go.Figure()
@@ -910,6 +986,11 @@ def build_f1_vs_latency_chart(
     valid["duree_min"] = valid["duree_moyenne_secondes"] / 60.0
     valid["modele_label"] = valid["nom_modele"].astype(str) + " " + valid["modele_version"].astype(str)
     pos_map = _compute_smart_text_positions(valid, "duree_min", "f1_pct", log_x=False)
+    cmap = (
+        provider_color_map
+        if provider_color_map is not None
+        else build_provider_color_map(valid["editeur"].astype(str).tolist())
+    )
 
     for editeur, group in valid.groupby("editeur", sort=False):
         opacities = [_model_opacity(mid, focus_model_ids, 0.96) for mid in group["id_modele"]]
@@ -940,7 +1021,7 @@ def build_f1_vs_latency_chart(
                 marker=dict(
                     size=10,
                     symbol="circle",
-                    color=get_provider_color(str(editeur)),
+                    color=get_provider_color(str(editeur), color_map=cmap),
                     opacity=opacities,
                     line=dict(width=1.5, color="#FFFFFF"),
                 ),
@@ -1015,6 +1096,7 @@ def build_rg08_proofs_chart(
     )
     fig.update_layout(barmode="stack", hovermode="closest")
     fig.update_xaxes(showgrid=False, showspikes=False)
+    _apply_dense_xaxis_if_needed(fig, len(x_labels))
     return fig
 
 
@@ -1088,12 +1170,14 @@ def build_cost_breakdown_chart(
     fig.update_layout(barmode="stack", hovermode="closest")
     fig.update_xaxes(showgrid=False, showspikes=False)
     fig.update_yaxes(tickprefix="$")
+    _apply_dense_xaxis_if_needed(fig, len(x_labels))
     return fig
 
 
 def build_tariff_history_chart(
     df_tariffs: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
+    provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
     """Graphe 6B : Évolution historique des tarifs appliqués avec couleurs par éditeur."""
     fig = go.Figure()
@@ -1108,6 +1192,11 @@ def build_tariff_history_chart(
 
     seen_providers: dict[str, int] = {}
     dash_styles = ["solid", "dash", "dot"]
+    cmap = (
+        provider_color_map
+        if provider_color_map is not None
+        else build_provider_color_map(api_only["editeur"].astype(str).tolist())
+    )
 
     for (id_modele, modele_label, editeur), grp in api_only.groupby(
         ["id_modele", "modele_label", "editeur"], sort=False
@@ -1116,7 +1205,7 @@ def build_tariff_history_chart(
         ed_str = str(editeur)
         occ_idx = seen_providers.get(ed_str, 0)
         seen_providers[ed_str] = occ_idx + 1
-        color = get_provider_color(ed_str)
+        color = get_provider_color(ed_str, color_map=cmap)
         dash = dash_styles[occ_idx % len(dash_styles)]
         trace_opacity = _model_opacity(id_modele, focus_model_ids, 1.0)
         x_dates = [

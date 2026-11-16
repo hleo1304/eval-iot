@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import html as _html
+import math
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import pandas as pd
 import streamlit as st
@@ -36,6 +37,8 @@ from src.ui.charts import (
 )
 from src.ui.logos import get_provider_logo_uri
 from src.ui.theme import (
+    build_provider_color_map,
+    get_provider_color,
     render_chart_caption,
     render_focus_model_banner,
     render_kpi_card,
@@ -100,6 +103,98 @@ def _compute_model_ranks(df_bench_all: pd.DataFrame) -> tuple[dict[int, int], in
     for rank_idx, (_, r) in enumerate(evaluated.iterrows(), start=1):
         ranks[int(r["id_modele"])] = rank_idx
     return ranks, len(evaluated)
+
+
+def _sliding_window_from_ordered_ids(
+    ordered_ids: list[int],
+    target_id: int,
+    window_size: int = 7,
+) -> set[int]:
+    """Extrait une fenêtre glissante de `window_size` IDs centrée sur `target_id` (décalée aux bornes)."""
+    if not ordered_ids:
+        return {target_id}
+    if target_id not in ordered_ids:
+        return {target_id}
+    idx = ordered_ids.index(target_id)
+    half = window_size // 2
+    start = max(0, idx - half)
+    end = start + window_size
+    if end > len(ordered_ids):
+        end = len(ordered_ids)
+        start = max(0, end - window_size)
+    return set(ordered_ids[start:end])
+
+
+def _select_chart_neighbors_1d(
+    df: pd.DataFrame,
+    focus_set: set[int],
+    metric_col: str,
+    ascending: bool = True,
+    window_size: int = 7,
+    secondary_col: str | None = None,
+    secondary_ascending: bool = True,
+) -> set[int]:
+    """Sélectionne les voisins les plus proches du modèle ciblé selon l'axe 1D propre au graphique."""
+    if len(focus_set) > 1 or df.empty:
+        return set(focus_set)
+    target_id = next(iter(focus_set))
+    work = df.copy()
+    work["_m1"] = pd.to_numeric(work[metric_col], errors="coerce")
+    work = work.dropna(subset=["_m1"])
+    if work.empty:
+        return {target_id}
+    sort_cols = ["_m1"]
+    sort_asc = [ascending]
+    if secondary_col and secondary_col in work.columns:
+        work["_m2"] = pd.to_numeric(work[secondary_col], errors="coerce").fillna(0.0)
+        sort_cols.append("_m2")
+        sort_asc.append(secondary_ascending)
+    work = work.sort_values(sort_cols, ascending=sort_asc, na_position="last")
+    ordered_ids = [int(mid) for mid in work["id_modele"]]
+    return _sliding_window_from_ordered_ids(ordered_ids, target_id, window_size=window_size)
+
+
+def _select_chart_neighbors_2d(
+    df: pd.DataFrame,
+    focus_set: set[int],
+    x_series: pd.Series,
+    y_series: pd.Series,
+    window_size: int = 7,
+) -> set[int]:
+    """Sélectionne les voisins les plus proches en distance euclidienne normalisée sur un graphe 2D."""
+    if len(focus_set) > 1 or df.empty:
+        return set(focus_set)
+    target_id = next(iter(focus_set))
+    work = pd.DataFrame(
+        {
+            "id_modele": pd.to_numeric(df["id_modele"], errors="coerce"),
+            "_x": pd.to_numeric(x_series, errors="coerce"),
+            "_y": pd.to_numeric(y_series, errors="coerce"),
+        }
+    ).dropna()
+    if work.empty:
+        return {target_id}
+    work["id_modele"] = work["id_modele"].astype(int)
+    target_rows = work[work["id_modele"] == target_id]
+    if target_rows.empty:
+        return {target_id}
+
+    tx = float(target_rows.iloc[0]["_x"])
+    ty = float(target_rows.iloc[0]["_y"])
+    x_span = max(float(work["_x"].max() - work["_x"].min()), 1e-6)
+    y_span = max(float(work["_y"].max() - work["_y"].min()), 1e-6)
+    work["_dist"] = [
+        math.hypot((float(xv) - tx) / x_span, (float(yv) - ty) / y_span)
+        for xv, yv in zip(work["_x"], work["_y"])
+    ]
+    work = work.sort_values(["_dist", "id_modele"], ascending=[True, True])
+    return set(int(mid) for mid in work.head(window_size)["id_modele"])
+
+
+def _filter_df_by_model_ids(df: pd.DataFrame, allowed_ids: set[int] | None) -> pd.DataFrame:
+    if allowed_ids is None or df.empty:
+        return df
+    return df[df["id_modele"].isin(allowed_ids)].copy()
 
 
 def _render_selectable_model_chart(
@@ -186,7 +281,10 @@ def _has_focused_tariff_history(
     return not vals.empty and float(vals.abs().sum()) > 0.0
 
 
-def _build_scenario_matrix_dataframe(df_matrix: pd.DataFrame) -> tuple[pd.DataFrame, list[int]]:
+def _build_scenario_matrix_dataframe(
+    df_matrix: pd.DataFrame,
+    color_map: Mapping[str, str] | None = None,
+) -> tuple[pd.DataFrame, list[int]]:
     """Construit un tableau pivot Modèle × Scénario en lecture seule avec logo éditeur et liste des id_modele."""
     if df_matrix.empty:
         return pd.DataFrame(), []
@@ -217,8 +315,9 @@ def _build_scenario_matrix_dataframe(df_matrix: pd.DataFrame) -> tuple[pd.DataFr
         m_lbl = str(m_row["modele_label"])
         editeur = str(m_row["editeur"])
         model_ids.append(mid)
+        fb_color = get_provider_color(editeur, color_map=color_map)
         row_dict: dict[str, str] = {
-            "Logo": get_provider_logo_uri(editeur),
+            "Logo": get_provider_logo_uri(editeur, fallback_color=fb_color),
             "Modèle": m_lbl,
         }
         for s_lbl in scenarios_order:
@@ -527,6 +626,12 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             return
 
     ranks_map, total_ranked = _compute_model_ranks(df_bench_all)
+    active_editors: list[str] = []
+    if not df_bench_all.empty and "editeur" in df_bench_all.columns:
+        active_editors.extend(df_bench_all["editeur"].dropna().astype(str).tolist())
+    if not df_exec.empty and "editeur" in df_exec.columns:
+        active_editors.extend(df_exec["editeur"].dropna().astype(str).tolist())
+    provider_color_map = build_provider_color_map(active_editors)
 
     nb_term = int(summary.get("nb_terminees") or 0)
     nb_fail = int(summary.get("nb_echouees") or 0)
@@ -535,27 +640,57 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
 
     # Construction de la bannière de fiches modèles (Focus comparatif) et du badge de classement
     rank_badge_str = "Micro-moyenne"
-    if focus_set:
+    zoom_active = False
+    zoom_model_ids: set[int] | None = None
+    if not focus_set:
+        st.session_state["focus_zoom_neighbors"] = False
+    else:
         focus_rows = df_bench_all[df_bench_all["id_modele"].isin(focus_set)]
         focus_cards: list[dict[str, str]] = []
         for _, f_row in focus_rows.iterrows():
             mid = int(f_row["id_modele"])
+            ed_str = str(f_row["editeur"])
             lbl = f"{f_row['nom_modele']} {f_row['modele_version']}"
             rk = ranks_map.get(mid)
             rk_str = f"#{rk} / {total_ranked}" if rk is not None else f"N/C / {total_ranked}"
             focus_cards.append(
                 {
                     "label": lbl,
-                    "editeur": str(f_row["editeur"]),
+                    "editeur": ed_str,
+                    "color": get_provider_color(ed_str, color_map=provider_color_map),
                     "rank": rk_str,
                     "f1": _fmt_pct(f_row.get("f1_global"), empty="N/A"),
                 }
             )
-        fb_col1, fb_col2 = st.columns([0.82, 0.18], vertical_alignment="center")
+
+        zoom_active = bool(st.session_state.get("focus_zoom_neighbors", False))
+        if zoom_active:
+            zoom_btn_label = "Vue complète"
+        elif len(focus_set) == 1:
+            zoom_btn_label = "Focus voisins"
+        else:
+            zoom_btn_label = "Isoler la sélection"
+
+        fb_col1, fb_col2, fb_col3 = st.columns([0.66, 0.17, 0.17], vertical_alignment="center")
         with fb_col1:
-            render_focus_model_banner(focus_cards)
+            render_focus_model_banner(focus_cards, color_map=provider_color_map)
         with fb_col2:
+            if st.button(
+                zoom_btn_label,
+                key="toggle_focus_zoom_btn",
+                type="primary" if zoom_active else "secondary",
+                width="stretch",
+                help=(
+                    "Affiche pour chaque graphique uniquement les 6 modèles les plus proches du modèle ciblé "
+                    "selon l'indicateur propre à ce graphique (Score F1, latence, coût, distance 2D sur les nuages de points, "
+                    "volume RG-08 ou tarif). Les tableaux (Leaderboard et Matrice) restent complets."
+                ),
+            ):
+                st.session_state["focus_zoom_neighbors"] = not zoom_active
+                st.rerun()
+        with fb_col3:
             if st.button("× Réinitialiser le focus", key="reset_focus_banner_btn", width="stretch"):
+                st.session_state["focus_zoom_neighbors"] = False
                 st.session_state["_reset_focus_only"] = True
                 st.rerun()
 
@@ -574,6 +709,8 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                 """,
                 unsafe_allow_html=True,
             )
+
+        st.markdown('<div style="height:0.85rem;"></div>', unsafe_allow_html=True)
 
     # 1. Bandeau de 5 cartes KPI synthétiques (RG-05, RG-06, RG-08)
     cout_term = float(summary.get("cout_terminees_usd") or 0.0)
@@ -636,26 +773,66 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             badge_tone="purple",
         )
 
-    # 2. Bandeau supérieur de 3 cartes graphiques côte à côte (clic direct sur une barre -> Focus)
+    # 2. Bandeau supérieur de 2 ou 3 cartes graphiques côte à côte (masque Coût total en mode local)
     fig_top_f1 = fig_top_lat = fig_top_cost = None
-    if not focus_has_zero_exec:
-        render_section_title("Synthèse visuelle comparative : Score F1, Latence & Coût", icon="bar_chart")
-        fig_top_f1 = build_top_f1_bar_chart(df_bench_all, focus_model_ids=focus_set)
-        fig_top_lat = build_top_latency_bar_chart(df_bench_all, focus_model_ids=focus_set)
-        fig_top_cost = build_top_cost_bar_chart(
-            df_bench_all,
-            include_failed_cost=include_failed_cost,
-            focus_model_ids=focus_set,
-        )
-        top_c1, top_c2, top_c3 = st.columns(3)
-        with top_c1:
-            _render_selectable_model_chart(fig_top_f1, "top_f1_chart", PLOTLY_CONFIG)
-        with top_c2:
-            _render_selectable_model_chart(fig_top_lat, "top_lat_chart", PLOTLY_CONFIG)
-        with top_c3:
-            _render_selectable_model_chart(fig_top_cost, "top_cost_chart", PLOTLY_CONFIG)
+    cost_col_check = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
+    if not df_bench_all.empty and mode_utilisation != "local":
+        bench_scope = df_bench_all[df_bench_all["id_modele"].isin(focus_set)] if focus_set else df_bench_all
+        show_top_cost = float(pd.to_numeric(bench_scope[cost_col_check], errors="coerce").fillna(0.0).sum()) > 0.0
+    else:
+        show_top_cost = False
 
-    # 3. Leaderboard comparatif compact en un seul bloc
+    if not focus_has_zero_exec:
+        top_title = (
+            "Synthèse visuelle comparative : Score F1, Latence & Coût"
+            if show_top_cost
+            else "Synthèse visuelle comparative : Score F1 & Latence"
+        )
+        render_section_title(top_title, icon="bar_chart")
+        bench_eval = (
+            df_bench_all[df_bench_all["nb_executions_terminees"].fillna(0) > 0]
+            if not df_bench_all.empty
+            else df_bench_all
+        )
+        if zoom_active and focus_set:
+            f1_ids = _select_chart_neighbors_1d(bench_eval, focus_set, "f1_global", ascending=False)
+            lat_ids = _select_chart_neighbors_1d(bench_eval, focus_set, "duree_moyenne_secondes", ascending=True)
+            cost_ids = _select_chart_neighbors_1d(bench_eval, focus_set, cost_col_check, ascending=True)
+        else:
+            f1_ids = lat_ids = cost_ids = None
+
+        fig_top_f1 = build_top_f1_bar_chart(
+            _filter_df_by_model_ids(df_bench_all, f1_ids),
+            focus_model_ids=focus_set,
+            provider_color_map=provider_color_map,
+        )
+        fig_top_lat = build_top_latency_bar_chart(
+            _filter_df_by_model_ids(df_bench_all, lat_ids),
+            focus_model_ids=focus_set,
+            provider_color_map=provider_color_map,
+        )
+        if show_top_cost:
+            fig_top_cost = build_top_cost_bar_chart(
+                _filter_df_by_model_ids(df_bench_all, cost_ids),
+                include_failed_cost=include_failed_cost,
+                focus_model_ids=focus_set,
+                provider_color_map=provider_color_map,
+            )
+            top_c1, top_c2, top_c3 = st.columns(3)
+            with top_c1:
+                _render_selectable_model_chart(fig_top_f1, "top_f1_chart", PLOTLY_CONFIG)
+            with top_c2:
+                _render_selectable_model_chart(fig_top_lat, "top_lat_chart", PLOTLY_CONFIG)
+            with top_c3:
+                _render_selectable_model_chart(fig_top_cost, "top_cost_chart", PLOTLY_CONFIG)
+        else:
+            top_c1, top_c2 = st.columns(2)
+            with top_c1:
+                _render_selectable_model_chart(fig_top_f1, "top_f1_chart", PLOTLY_CONFIG)
+            with top_c2:
+                _render_selectable_model_chart(fig_top_lat, "top_lat_chart", PLOTLY_CONFIG)
+
+    # 3. Leaderboard comparatif compact en un seul bloc (toujours complet pour permettre le défilement)
     render_section_title(f"Leaderboard comparatif des modèles : {benchmark_label}", icon="shield")
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     lb_rows: list[dict[str, Any]] = []
@@ -676,9 +853,13 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         conf_val = r["taux_confirmation_pct"]
         conf_str = f"{float(conf_val):.1f}%" if (has_runs and pd.notna(conf_val)) else "-"
 
+        ed_str = str(r["editeur"])
         lb_rows.append(
             {
-                "Logo": get_provider_logo_uri(str(r["editeur"])),
+                "Logo": get_provider_logo_uri(
+                    ed_str,
+                    fallback_color=get_provider_color(ed_str, color_map=provider_color_map),
+                ),
                 "Rang": rk_str,
                 "Modèle": f"{r['nom_modele']} {r['modele_version']}",
                 "Mode": str(r["mode_utilisation"]),
@@ -728,7 +909,10 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         id_scenarios=id_scenarios,
         include_zero_exec=include_zero_exec,
     )
-    matrix_table_df, matrix_model_ids = _build_scenario_matrix_dataframe(df_matrix_all)
+    matrix_table_df, matrix_model_ids = _build_scenario_matrix_dataframe(
+        df_matrix_all,
+        color_map=provider_color_map,
+    )
     show_cost_breakdown = False
     show_tariff_history = False
     log_x = True
@@ -749,18 +933,85 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         with opt_col1:
             log_x = st.toggle("Échelle logarithmique (Coût X)", value=True)
 
+        bench_eval = (
+            df_bench_all[df_bench_all["nb_executions_terminees"].fillna(0) > 0].copy()
+            if not df_bench_all.empty
+            else df_bench_all
+        )
+        if zoom_active and focus_set:
+            # Pareto 2D : distance euclidienne normalisée sur (log10(cost) ou cost, F1 %)
+            if not bench_eval.empty:
+                p_cost = pd.to_numeric(bench_eval[cost_col_check], errors="coerce")
+                p_x = p_cost.clip(lower=0.05).map(math.log10) if log_x else p_cost
+                p_y = pd.to_numeric(bench_eval["f1_global"], errors="coerce") * 100.0
+                pareto_ids = _select_chart_neighbors_2d(bench_eval, focus_set, p_x, p_y)
+                lat_2d_x = pd.to_numeric(bench_eval["duree_moyenne_secondes"], errors="coerce") / 60.0
+                lat_2d_y = pd.to_numeric(bench_eval["f1_global"], errors="coerce") * 100.0
+                latency_2d_ids = _select_chart_neighbors_2d(bench_eval, focus_set, lat_2d_x, lat_2d_y)
+                prf1_ids = _select_chart_neighbors_1d(bench_eval, focus_set, "f1_global", ascending=False)
+            else:
+                pareto_ids = latency_2d_ids = prf1_ids = set(focus_set)
+
+            # Heatmap : voisins selon le score F1 moyen sur les scénarios actifs
+            if not df_matrix_all.empty:
+                m_avg = df_matrix_all.copy()
+                m_avg["f1_score"] = pd.to_numeric(m_avg["f1_score"], errors="coerce")
+                m_avg = m_avg.groupby("id_modele", as_index=False)["f1_score"].mean()
+                heatmap_ids = _select_chart_neighbors_1d(m_avg, focus_set, "f1_score", ascending=True)
+            else:
+                heatmap_ids = set(focus_set)
+
+            # RG-08 : voisins selon le volume brut total de détections
+            rg08_ids = _select_chart_neighbors_1d(df_rg08_all, focus_set, "total_brut", ascending=False)
+
+            # Coûts API RG-05 : voisins selon le budget cumulé
+            if not df_tariffs_all.empty:
+                t_work = df_tariffs_all.copy()
+                t_work["cout_total_usd"] = pd.to_numeric(t_work["cout_total_usd"], errors="coerce").fillna(0.0)
+                t_budget = t_work.groupby("id_modele", as_index=False)["cout_total_usd"].sum()
+                costs_ids = _select_chart_neighbors_1d(t_budget, focus_set, "cout_total_usd", ascending=False)
+
+                api_t = df_tariffs_all[df_tariffs_all["mode_utilisation"] == "API"].copy()
+                if not api_t.empty:
+                    api_t["tarif_in"] = pd.to_numeric(api_t["tarif_input_hors_cache_historique"], errors="coerce")
+                    api_avg = api_t.groupby("id_modele", as_index=False)["tarif_in"].mean()
+                    tariffs_ids = _select_chart_neighbors_1d(api_avg, focus_set, "tarif_in", ascending=True)
+                else:
+                    tariffs_ids = set(focus_set)
+            else:
+                costs_ids = tariffs_ids = set(focus_set)
+        else:
+            pareto_ids = prf1_ids = heatmap_ids = latency_2d_ids = rg08_ids = costs_ids = tariffs_ids = None
+
+        df_matrix_chart = _filter_df_by_model_ids(df_matrix_all, heatmap_ids)
+        df_rg08_chart = _filter_df_by_model_ids(df_rg08_all, rg08_ids)
+        df_costs_chart = _filter_df_by_model_ids(df_tariffs_all, costs_ids)
+        df_tariffs_chart = _filter_df_by_model_ids(df_tariffs_all, tariffs_ids)
+
         fig_pareto = build_pareto_f1_cost_chart(
-            df_bench_all,
+            _filter_df_by_model_ids(df_bench_all, pareto_ids),
             include_failed_cost=include_failed_cost,
             log_x=log_x,
             focus_model_ids=focus_set,
+            provider_color_map=provider_color_map,
         )
-        fig_prf1 = build_prf1_grouped_chart(df_bench_all, focus_model_ids=focus_set)
-        fig_heatmap = build_scenario_heatmap_chart(df_matrix_all, focus_model_ids=focus_set)
-        fig_latency = build_f1_vs_latency_chart(df_bench_all, focus_model_ids=focus_set)
-        fig_rg08 = build_rg08_proofs_chart(df_rg08_all, focus_model_ids=focus_set)
-        fig_costs = build_cost_breakdown_chart(df_tariffs_all, focus_model_ids=focus_set)
-        fig_tariffs = build_tariff_history_chart(df_tariffs_all, focus_model_ids=focus_set)
+        fig_prf1 = build_prf1_grouped_chart(
+            _filter_df_by_model_ids(df_bench_all, prf1_ids),
+            focus_model_ids=focus_set,
+        )
+        fig_heatmap = build_scenario_heatmap_chart(df_matrix_chart, focus_model_ids=focus_set)
+        fig_latency = build_f1_vs_latency_chart(
+            _filter_df_by_model_ids(df_bench_all, latency_2d_ids),
+            focus_model_ids=focus_set,
+            provider_color_map=provider_color_map,
+        )
+        fig_rg08 = build_rg08_proofs_chart(df_rg08_chart, focus_model_ids=focus_set)
+        fig_costs = build_cost_breakdown_chart(df_costs_chart, focus_model_ids=focus_set)
+        fig_tariffs = build_tariff_history_chart(
+            df_tariffs_chart,
+            focus_model_ids=focus_set,
+            provider_color_map=provider_color_map,
+        )
 
         r1_c1, r1_c2 = st.columns(2)
         with r1_c1:
@@ -768,11 +1019,17 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         with r1_c2:
             _render_selectable_model_chart(fig_prf1, "prf1_chart", PLOTLY_CONFIG)
 
-        r2_c1, r2_c2 = st.columns(2)
-        with r2_c1:
+        n_scen_mat = int(df_matrix_chart["id_scenario"].nunique()) if not df_matrix_chart.empty else 0
+        n_mod_mat = int(df_matrix_chart["id_modele"].nunique()) if not df_matrix_chart.empty else 0
+        if n_scen_mat > 6 or n_mod_mat > 9:
             st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
-        with r2_c2:
             _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
+        else:
+            r2_c1, r2_c2 = st.columns(2)
+            with r2_c1:
+                st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            with r2_c2:
+                _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
 
         # Matrice de scénarios tabulaire en lecture seule avec mise en valeur Focus comparatif
         if not matrix_table_df.empty:
@@ -791,8 +1048,8 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             )
 
         # 5. Graphiques du bas (RG-08 Preuves & RG-05 Coûts/Tarifs) avec masquage intelligent en mode Focus / local
-        show_cost_breakdown = _has_focused_cost_data(df_tariffs_all, focus_set, mode_utilisation=mode_utilisation)
-        show_tariff_history = _has_focused_tariff_history(df_tariffs_all, focus_set, mode_utilisation=mode_utilisation)
+        show_cost_breakdown = _has_focused_cost_data(df_costs_chart, focus_set, mode_utilisation=mode_utilisation)
+        show_tariff_history = _has_focused_tariff_history(df_tariffs_chart, focus_set, mode_utilisation=mode_utilisation)
 
         render_section_title("Audit des Preuves (RG-08) & Gouvernance Budgétaire (RG-05)", icon="check_circle")
         if show_cost_breakdown:
@@ -851,9 +1108,13 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                 if is_done
                 else "-"
             )
+            ed_exec = str(r["editeur"])
             exec_rows.append(
                 {
-                    "Logo": get_provider_logo_uri(str(r["editeur"])),
+                    "Logo": get_provider_logo_uri(
+                        ed_exec,
+                        fallback_color=get_provider_color(ed_exec, color_map=provider_color_map),
+                    ),
                     "ID": int(r["id_execution"]),
                     "Début": debut_str,
                     "Modèle": f"{r['nom_modele']} {r['modele_version']}",
@@ -910,6 +1171,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             filter_sig = (
                 id_benchmark,
                 tuple(sorted(focus_set)) if focus_set else (),
+                bool(zoom_active),
                 mode_utilisation,
                 tuple(difficultes) if difficultes else (),
                 tuple(id_scenarios) if id_scenarios else (),

@@ -41,11 +41,13 @@ env_info = get_db_environment_info()
 db_ok, db_msg, _ = check_db_health()
 
 # En-tête éditorial inspiré d'Artificial Analysis (zéro emoji, icône vectorielle Lucide)
-env_badge = render_badge(env_info["mode"], "purple" if db_ok else "danger")
-health_badge = render_badge(
-    "PostgreSQL 16 connecté" if db_ok else "Schéma non prêt",
-    "mint" if db_ok else "danger",
-)
+is_neon_db = "Neon" in env_info.get("mode", "")
+if db_ok:
+    db_status_label = "Base Neon · PostgreSQL 16 connecté" if is_neon_db else "PostgreSQL 16 local connecté"
+    health_badge = render_badge(db_status_label, "mint")
+else:
+    health_badge = render_badge("Base PostgreSQL non prête", "danger")
+
 hero_icon = get_lucide_svg("shield", size=22, color="#4F46E5")
 st.markdown(
     f"""
@@ -56,12 +58,8 @@ st.markdown(
                     {hero_icon}<span>Eval-IoT : Benchmark Cybersécurité IoT par LLM</span>
                 </a>
             </h1>
-            <div class="aa-hero-sub">
-                Analyse dynamique depuis vues PostgreSQL 16 (RG-01 à RG-08 · Micro-moyenne · Tarifs historiques)
-            </div>
         </div>
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            {env_badge}
             {health_badge}
         </div>
     </div>
@@ -73,7 +71,7 @@ st.markdown(
 with st.sidebar:
     st.markdown("### :material/database: Connexion & État Base")
     if db_ok:
-        render_sync_badge("Base Neon synchronisée • PostgreSQL 16")
+        render_sync_badge("Base Neon connectée · PostgreSQL 16" if is_neon_db else "PostgreSQL 16 local connecté")
         counts = fetch_db_counts()
         c_a, c_b = st.columns(2)
         c_a.metric("Modèles", counts.get("modeles", 0))

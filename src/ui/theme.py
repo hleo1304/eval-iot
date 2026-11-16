@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import html
+from typing import Iterable, Mapping
+import zlib
 import streamlit as st
 
-from src.ui.logos import get_lucide_svg, get_provider_logo_html
+from src.ui.logos import get_lucide_svg, get_provider_logo_html, resolve_provider_key
 
-# Palette éditoriale par éditeur Artificial Analysis sur fond blanc #FFFFFF
+# Palette éditoriale par éditeur officiel sur fond blanc #FFFFFF
 AA_PALETTE: list[str] = [
     "#18181B",  # OpenAI Charcoal
     "#C27D63",  # Anthropic Terracotta
     "#22A055",  # Google Green
     "#FF6A00",  # Alibaba / Qwen Orange
     "#0081FB",  # Meta Blue
-    "#E11D48",  # Mistral Crimson
+    "#FA520F",  # Mistral Orange vif
+    "#1D4ED8",  # DeepSeek Bleu roi
+    "#334155",  # xAI Ardoise anthracite
+    "#15803D",  # Cohere Vert profond
 ]
 
 AA_TOKENS: dict[str, str] = {
@@ -57,8 +62,25 @@ PROVIDER_COLORS: dict[str, str] = {
     "OpenAI": "#18181B",
     "Alibaba": "#FF6A00",
     "Meta": "#0081FB",
-    "Mistral": "#E11D48",
+    "Mistral": "#FA520F",
+    "DeepSeek": "#1D4ED8",
+    "xAI": "#334155",
+    "Cohere": "#15803D",
 }
+
+# Palette de réserve ordonnée pour éditeurs inconnus (attribution sans remise, 0 collision avec PROVIDER_COLORS)
+FALLBACK_COLOR_POOL: list[str] = [
+    "#9333EA",  # Pourpre
+    "#0891B2",  # Cyan
+    "#DB2777",  # Rose magenta
+    "#CA8A04",  # Jaune moutarde
+    "#4F46E5",  # Indigo
+    "#0D9488",  # Turquoise
+    "#BE123C",  # Bordeaux
+    "#65A30D",  # Vert lime
+]
+FALLBACK_OVERFLOW_COLOR = "#64748B"
+FALLBACK_PROVIDER_COLORS = FALLBACK_COLOR_POOL
 
 SEVERITY_COLORS: dict[str, str] = {
     "critique": "#18181B",
@@ -80,24 +102,61 @@ FONT_STACK = "'suisseIntl', 'Inter', ui-sans-serif, system-ui, -apple-system, sa
 MONO_STACK = "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace"
 
 
-def get_provider_color(editeur: str) -> str:
-    """Retourne la couleur hex officielle Artificial Analysis associée à un éditeur LLM."""
+def build_provider_color_map(editors: Iterable[str]) -> dict[str, str]:
+    """Construit une table éditeur -> couleur avec allocation déterministe sans remise pour les inconnus."""
+    mapping: dict[str, str] = {}
+    unknown_keys: set[str] = set()
+    raw_by_low: dict[str, list[str]] = {}
+
+    for raw in editors:
+        if not raw:
+            continue
+        raw_str = str(raw).strip()
+        if not raw_str:
+            continue
+        low = raw_str.lower()
+        canonical = resolve_provider_key(raw_str)
+        if canonical != "Default" and canonical in PROVIDER_COLORS:
+            col = PROVIDER_COLORS[canonical]
+            mapping[raw_str] = col
+            mapping[low] = col
+        else:
+            unknown_keys.add(low)
+            raw_by_low.setdefault(low, []).append(raw_str)
+
+    available = list(FALLBACK_COLOR_POOL)
+    for low in sorted(unknown_keys):
+        chosen = available.pop(0) if available else FALLBACK_OVERFLOW_COLOR
+        mapping[low] = chosen
+        for raw_str in raw_by_low.get(low, []):
+            mapping[raw_str] = chosen
+
+    return mapping
+
+
+def get_provider_color(
+    editeur: str,
+    color_map: Mapping[str, str] | None = None,
+) -> str:
+    """Retourne la couleur hex officielle de l'éditeur (ou une couleur sans collision si inconnu)."""
     if not editeur:
-        return "#18181B"
-    low = str(editeur).lower()
-    if "anthropic" in low or "claude" in low:
-        return "#C27D63"
-    if "google" in low or "gemini" in low:
-        return "#22A055"
-    if "openai" in low or "gpt" in low:
-        return "#18181B"
-    if "alibaba" in low or "qwen" in low:
-        return "#FF6A00"
-    if "meta" in low or "llama" in low:
-        return "#0081FB"
-    if "mistral" in low:
-        return "#E11D48"
-    return PROVIDER_COLORS.get(editeur, "#18181B")
+        return FALLBACK_OVERFLOW_COLOR
+    raw_str = str(editeur).strip()
+    low = raw_str.lower()
+    if color_map is not None:
+        if raw_str in color_map:
+            return color_map[raw_str]
+        if low in color_map:
+            return color_map[low]
+    canonical = resolve_provider_key(raw_str)
+    if canonical != "Default" and canonical in PROVIDER_COLORS:
+        return PROVIDER_COLORS[canonical]
+    if raw_str in PROVIDER_COLORS:
+        return PROVIDER_COLORS[raw_str]
+    if color_map is not None:
+        return FALLBACK_OVERFLOW_COLOR
+    idx = zlib.crc32(low.encode("utf-8")) % len(FALLBACK_COLOR_POOL)
+    return FALLBACK_COLOR_POOL[idx]
 
 
 def inject_aa_theme() -> None:
@@ -740,13 +799,18 @@ def render_chart_caption(text: str) -> None:
     )
 
 
-def render_focus_model_banner(focus_cards: list[dict[str, str]]) -> None:
+def render_focus_model_banner(
+    focus_cards: list[dict[str, str]],
+    color_map: Mapping[str, str] | None = None,
+) -> None:
     """Affiche la bande de fiches modèles avec vrais logos éditeurs SVG et rang en mode Focus comparatif."""
     if not focus_cards:
         return
     chips_html: list[str] = []
     for item in focus_cards:
-        logo = get_provider_logo_html(item.get("editeur"), size=18)
+        ed_raw = item.get("editeur", "")
+        fb_color = item.get("color") or get_provider_color(ed_raw, color_map=color_map)
+        logo = get_provider_logo_html(ed_raw, size=18, fallback_color=fb_color)
         name = html.escape(item.get("label", ""))
         editeur = html.escape(item.get("editeur", ""))
         rank_txt = html.escape(item.get("rank", ""))
