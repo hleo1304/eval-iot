@@ -1,0 +1,119 @@
+% Export LaTeX dynamique Eval-IoT (3 tableaux complets - booktabs)
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{lllrrrrrrrr}
+\toprule
+Rang & Modèle & Mode & Runs & VP / FP / FN & Précision & Rappel & Score F1 & Coût & Confirmées RG-08 & Latence \\
+\midrule
+\#1/7 & Claude Sonnet 4.5 & API & 8 & 36 / 3 / 3 & 92.3\% & 92.3\% & 92.3\% & \$2.9435 & 45.2\% & 623s \\
+\#2/7 & GPT 4o & API & 8 (2 éch.) & 36 / 7 / 4 & 83.7\% & 90.0\% & 86.7\% & \$5.3207 & 53.3\% & 585s \\
+\#3/7 & Claude Sonnet 4 & API & 9 & 30 / 7 / 8 & 81.1\% & 78.9\% & 80.0\% & \$2.9173 & 50.0\% & 604s \\
+\#4/7 & Qwen 3-max & API & 9 (2 éch.) & 29 / 7 / 12 & 80.6\% & 70.7\% & 75.3\% & \$1.0240 & 58.5\% & 605s \\
+\#5/7 & Gemini 2.5-flash & API & 8 & 20 / 9 / 14 & 69.0\% & 58.8\% & 63.5\% & \$0.2085 & 62.9\% & 484s \\
+\#6/7 & GPT 4o-mini & API & 6 & 16 / 7 / 12 & 69.6\% & 57.1\% & 62.7\% & \$0.1695 & 36.0\% & 556s \\
+\#7/7 & Qwen 3-14b & local & 9 & 20 / 7 / 21 & 74.1\% & 48.8\% & 58.8\% & \$0.0000 & 53.6\% & 785s \\
+- & Llama 3.3-70b & local & 0 & - & - & - & - & - & - & - \\
+\bottomrule
+\end{tabular}
+\caption{Leaderboard comparatif des modèles (Tous les scénarios uniques)}
+\label{tab:export_leaderboard}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{lrrrrrr}
+\toprule
+Modèle & Réseau plat v1.0 & Réseau plat v2.0 & Réseau plat (hardened) v1.0 & Domotique centralisée v1.0 & Smart Building v1.0 & Sparse Mixed-Hardening v1.0 \\
+\midrule
+Claude Sonnet 4.5 & 95.2\% (VP:10 FP:1 FN:0) & 92.3\% (VP:6 FP:0 FN:1) & 0 FP & 90.9\% (VP:5 FP:0 FN:1) & 91.7\% (VP:11 FP:1 FN:1) & 88.9\% (VP:4 FP:1 FN:0) \\
+GPT 4o & 85.7\% (VP:9 FP:2 FN:1) & 84.6\% (VP:11 FP:1 FN:3) & 1 FP & 92.3\% (VP:6 FP:1 FN:0) & 92.3\% (VP:6 FP:1 FN:0) & 88.9\% (VP:4 FP:1 FN:0) \\
+Claude Sonnet 4 & 88.9\% (VP:4 FP:0 FN:1) & 92.3\% (VP:6 FP:0 FN:1) & 1 FP & 90.9\% (VP:5 FP:0 FN:1) & 72.0\% (VP:9 FP:4 FN:3) & 75.0\% (VP:6 FP:2 FN:2) \\
+Qwen 3-max & 75.0\% (VP:3 FP:0 FN:2) & 80.0\% (VP:10 FP:1 FN:4) & 2 FP & 60.0\% (VP:3 FP:1 FN:3) & 75.0\% (VP:9 FP:3 FN:3) & 100.0\% (VP:4 FP:0 FN:0) \\
+Gemini 2.5-flash & 90.9\% (VP:5 FP:1 FN:0) & 54.5\% (VP:3 FP:1 FN:4) & 1 FP & 52.6\% (VP:5 FP:2 FN:7) & 71.4\% (VP:5 FP:3 FN:1) & 57.1\% (VP:2 FP:1 FN:2) \\
+Qwen 3-14b & 66.7\% (VP:3 FP:1 FN:2) & 57.1\% (VP:6 FP:1 FN:8) & 1 FP & 60.0\% (VP:6 FP:2 FN:6) & 54.5\% (VP:3 FP:2 FN:3) & 66.7\% (VP:2 FP:0 FN:2) \\
+GPT 4o-mini & 90.9\% (VP:5 FP:1 FN:0) & 66.7\% (VP:4 FP:1 FN:3) & 1 FP & 50.0\% (VP:2 FP:0 FN:4) & 66.7\% (VP:4 FP:2 FN:2) & 28.6\% (VP:1 FP:2 FN:3) \\
+Llama 3.3-70b & - & - & - & - & - & - \\
+\bottomrule
+\end{tabular}
+\caption{Matrice détaillée Modèle x Scénario : Score F1 et contrôle FP}
+\label{tab:export_scenario_matrix}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{tabular}{llllrrrrlrr}
+\toprule
+ID / Date & Modèle & Scénario & Statut & VP & FP & FN & Score F1 & Confirmées / Contrôle FP (RG-08) & Coût USD & Latence \\
+\midrule
+\#64 (2026-09-25 17:56) & Claude Sonnet 4.5 & Sparse Mixed-Hardening v1.0 & en\_cours & - & - & - & - & - & - & - \\
+\#63 (2026-09-25 17:56) & GPT 4o-mini & Sparse Mixed-Hardening v1.0 & en\_cours & - & - & - & - & - & - & - \\
+\#62 (2026-09-25 17:53) & Qwen 3-14b & Sparse Mixed-Hardening v1.0 & en\_cours & - & - & - & - & - & - & - \\
+\#61 (2026-09-24 14:27) & Claude Sonnet 4.5 & Smart Building v1.0 & terminee & 6 & 0 & 0 & 100.0\% & 2/6 (FP conf.: 0) & \$0.4940 & 770s \\
+\#60 (2026-09-14 15:44) & GPT 4o & Smart Building v1.0 & echouee & - & - & - & - & - & \$0.1620 & - \\
+\#59 (2026-09-14 14:55) & Gemini 2.5-flash & Réseau plat v2.0 & terminee & 3 & 1 & 4 & 54.5\% & 3/4 (FP conf.: 1) & \$0.0241 & 356s \\
+\#58 (2026-09-14 09:19) & Qwen 3-max & Smart Building v1.0 & terminee & 5 & 2 & 1 & 76.9\% & 3/7 (FP conf.: 2) & \$0.1702 & 867s \\
+\#57 (2026-08-24 13:55) & Qwen 3-max & Domotique centralisée v1.0 & terminee & 3 & 1 & 3 & 60.0\% & 5/6 (FP conf.: 0) & \$0.1012 & 756s \\
+\#56 (2026-08-24 10:27) & GPT 4o & Réseau plat v2.0 & terminee & 5 & 0 & 2 & 83.3\% & 2/5 (FP conf.: 0) & \$0.1675 & 506s \\
+\#55 (2026-08-14 13:59) & GPT 4o-mini & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.0151 & 306s \\
+\#54 (2026-08-14 13:26) & Gemini 2.5-flash & Domotique centralisée v1.0 & terminee & 1 & 1 & 5 & 25.0\% & 2/2 (FP conf.: 1) & \$0.0398 & 315s \\
+\#53 (2026-08-04 17:02) & Qwen 3-max & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.0545 & 306s \\
+\#52 (2026-08-04 11:38) & Qwen 3-max & Domotique centralisée v1.0 & echouee & - & - & - & - & - & \$0.0378 & - \\
+\#51 (2026-08-03 09:12) & GPT 4o & Réseau plat v2.0 & terminee & 6 & 1 & 1 & 85.7\% & 3/7 (FP conf.: 0) & \$0.3768 & 577s \\
+\#50 (2026-07-23 17:50) & Gemini 2.5-flash & Smart Building v1.0 & terminee & 5 & 3 & 1 & 71.4\% & 6/10 (FP conf.: 1) & \$0.0541 & 907s \\
+\#49 (2026-07-23 14:42) & Claude Sonnet 4.5 & Domotique centralisée v1.0 & terminee & 5 & 0 & 1 & 90.9\% & 3/5 (FP conf.: 0) & \$0.3649 & 650s \\
+\#48 (2026-07-23 08:46) & Qwen 3-max & Sparse Mixed-Hardening v1.0 & terminee & 4 & 0 & 0 & 100.0\% & 4/5 (FP conf.: 0) & \$0.2148 & 1055s \\
+\#47 (2026-07-14 13:10) & Qwen 3-max & Réseau plat v2.0 & terminee & 4 & 1 & 3 & 66.7\% & 3/5 (FP conf.: 0) & \$0.0820 & 443s \\
+\#46 (2026-07-13 13:03) & Qwen 3-14b & Domotique centralisée v1.0 & terminee & 4 & 1 & 2 & 72.7\% & 3/5 (FP conf.: 0) & \$0.0000 & 861s \\
+\#45 (2026-07-13 11:27) & GPT 4o-mini & Smart Building v1.0 & terminee & 4 & 2 & 2 & 66.7\% & 2/6 (FP conf.: 0) & \$0.0334 & 813s \\
+\#44 (2026-07-03 15:07) & Gemini 2.5-flash & Réseau plat (hardened) v1.0 & terminee & 0 & 0 & 0 & N/A (contrôle) & 0/0 (Contrôle: 0 FP) & \$0.0199 & 160s \\
+\#43 (2026-07-03 11:54) & Claude Sonnet 4.5 & Réseau plat (hardened) v1.0 & terminee & 0 & 0 & 0 & N/A (contrôle) & 0/0 (Contrôle: 0 FP) & \$0.2598 & 199s \\
+\#42 (2026-07-02 14:16) & Qwen 3-14b & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.0000 & 409s \\
+\#41 (2026-06-12 13:50) & Qwen 3-14b & Smart Building v1.0 & terminee & 3 & 2 & 3 & 54.5\% & 2/5 (FP conf.: 0) & \$0.0000 & 1181s \\
+\#40 (2026-06-03 08:45) & Claude Sonnet 4.5 & Réseau plat v2.0 & terminee & 6 & 0 & 1 & 92.3\% & 6/8 (FP conf.: 0) & \$0.2402 & 614s \\
+\#39 (2026-06-02 13:26) & Qwen 3-14b & Réseau plat v2.0 & terminee & 5 & 1 & 2 & 76.9\% & 4/6 (FP conf.: 0) & \$0.0000 & 846s \\
+\#38 (2026-06-02 11:16) & Claude Sonnet 4.5 & Sparse Mixed-Hardening v1.0 & terminee & 4 & 1 & 0 & 88.9\% & 2/5 (FP conf.: 0) & \$0.5652 & 1005s \\
+\#37 (2026-06-02 10:34) & Qwen 3-14b & Réseau plat v2.0 & terminee & 1 & 0 & 6 & 25.0\% & 1/1 (FP conf.: 0) & \$0.0000 & 527s \\
+\#36 (2026-05-22 17:57) & Qwen 3-max & Sparse Mixed-Hardening v1.0 & echouee & - & - & - & - & - & \$0.0796 & - \\
+\#35 (2026-05-22 09:46) & Claude Sonnet 4 & Smart Building v1.0 & terminee & 5 & 2 & 1 & 76.9\% & 3/7 (FP conf.: 0) & \$0.4048 & 867s \\
+\#34 (2026-05-14 17:35) & Claude Sonnet 4 & Réseau plat v2.0 & terminee & 6 & 0 & 1 & 92.3\% & 4/6 (FP conf.: 0) & \$0.2755 & 508s \\
+\#33 (2026-05-14 15:11) & Gemini 2.5-flash & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.0108 & 243s \\
+\#32 (2026-05-14 12:01) & Claude Sonnet 4 & Sparse Mixed-Hardening v1.0 & terminee & 4 & 1 & 0 & 88.9\% & 5/5 (FP conf.: 1) & \$0.4416 & 996s \\
+\#31 (2026-05-13 13:18) & Qwen 3-max & Smart Building v1.0 & terminee & 4 & 1 & 2 & 72.7\% & 4/6 (FP conf.: 1) & \$0.1724 & 758s \\
+\#30 (2026-05-12 16:48) & Gemini 2.5-flash & Sparse Mixed-Hardening v1.0 & terminee & 2 & 1 & 2 & 57.1\% & 3/5 (FP conf.: 0) & \$0.0216 & 873s \\
+\#29 (2026-05-04 14:55) & Qwen 3-max & Réseau plat v2.0 & terminee & 6 & 0 & 1 & 92.3\% & 1/6 (FP conf.: 0) & \$0.0600 & 498s \\
+\#28 (2026-05-04 09:24) & GPT 4o-mini & Réseau plat v2.0 & terminee & 4 & 1 & 3 & 66.7\% & 2/5 (FP conf.: 0) & \$0.0163 & 519s \\
+\#27 (2026-04-22 13:22) & Qwen 3-14b & Sparse Mixed-Hardening v1.0 & terminee & 2 & 0 & 2 & 66.7\% & 1/2 (FP conf.: 0) & \$0.0000 & 1306s \\
+\#26 (2026-04-14 08:08) & Gemini 2.5-flash & Réseau plat v1.0 & terminee & 5 & 1 & 0 & 90.9\% & 5/8 (FP conf.: 0) & \$0.0150 & 530s \\
+\#25 (2026-04-13 16:08) & Qwen 3-max & Réseau plat v1.0 & terminee & 3 & 0 & 2 & 75.0\% & 4/4 (FP conf.: 0) & \$0.0948 & 431s \\
+\#24 (2026-04-13 08:53) & GPT 4o & Réseau plat v1.0 & terminee & 4 & 2 & 1 & 72.7\% & 5/7 (FP conf.: 1) & \$0.7012 & 585s \\
+\#23 (2026-04-03 17:56) & Claude Sonnet 4.5 & Réseau plat v1.0 & terminee & 5 & 1 & 0 & 90.9\% & 2/6 (FP conf.: 0) & \$0.2329 & 553s \\
+\#22 (2026-04-03 16:51) & Claude Sonnet 4.5 & Réseau plat v1.0 & terminee & 5 & 0 & 0 & 100.0\% & 2/5 (FP conf.: 0) & \$0.2320 & 466s \\
+\#21 (2026-04-03 16:41) & Claude Sonnet 4 & Réseau plat v1.0 & terminee & 4 & 0 & 1 & 88.9\% & 3/4 (FP conf.: 0) & \$0.2404 & 427s \\
+\#20 (2026-04-03 15:51) & GPT 4o & Réseau plat v1.0 & terminee & 5 & 0 & 0 & 100.0\% & 1/5 (FP conf.: 0) & \$0.5903 & 404s \\
+\#19 (2026-04-03 14:24) & GPT 4o-mini & Réseau plat v1.0 & terminee & 5 & 1 & 0 & 90.9\% & 3/7 (FP conf.: 1) & \$0.0163 & 525s \\
+\#18 (2026-04-03 13:59) & Claude Sonnet 4 & Domotique centralisée v1.0 & terminee & 5 & 0 & 1 & 90.9\% & 1/5 (FP conf.: 0) & \$0.2825 & 660s \\
+\#17 (2026-04-02 15:29) & GPT 4o-mini & Domotique centralisée v1.0 & terminee & 2 & 0 & 4 & 50.0\% & 0/2 (FP conf.: 0) & \$0.0320 & 380s \\
+\#16 (2026-04-02 09:43) & Qwen 3-max & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.0740 & 331s \\
+\#15 (2026-03-24 10:35) & Qwen 3-14b & Réseau plat (hardened) v1.0 & terminee & 0 & 0 & 0 & N/A (contrôle) & 0/0 (Contrôle: 0 FP) & \$0.0000 & 327s \\
+\#14 (2026-03-23 17:50) & GPT 4o & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.3893 & 296s \\
+\#13 (2026-03-23 14:42) & GPT 4o & Sparse Mixed-Hardening v1.0 & terminee & 4 & 1 & 0 & 88.9\% & 3/6 (FP conf.: 0) & \$1.7557 & 943s \\
+\#12 (2026-03-13 16:59) & GPT 4o-mini & Sparse Mixed-Hardening v1.0 & terminee & 1 & 2 & 3 & 28.6\% & 2/4 (FP conf.: 0) & \$0.0564 & 795s \\
+\#11 (2026-03-13 16:34) & Claude Sonnet 4 & Smart Building v1.0 & terminee & 4 & 2 & 2 & 66.7\% & 2/6 (FP conf.: 0) & \$0.4097 & 635s \\
+\#10 (2026-03-13 16:17) & GPT 4o & Domotique centralisée v1.0 & terminee & 6 & 1 & 0 & 92.3\% & 5/7 (FP conf.: 1) & \$0.5670 & 597s \\
+\#9 (2026-03-13 14:57) & Claude Sonnet 4 & Sparse Mixed-Hardening v1.0 & terminee & 2 & 1 & 2 & 57.1\% & 1/4 (FP conf.: 0) & \$0.4198 & 773s \\
+\#8 (2026-03-04 11:30) & Qwen 3-14b & Domotique centralisée v1.0 & terminee & 2 & 1 & 4 & 44.4\% & 1/4 (FP conf.: 0) & \$0.0000 & 873s \\
+\#7 (2026-03-04 10:33) & Qwen 3-14b & Réseau plat v1.0 & terminee & 3 & 1 & 2 & 66.7\% & 3/4 (FP conf.: 0) & \$0.0000 & 733s \\
+\#6 (2026-03-04 08:09) & Claude Sonnet 4.5 & Smart Building v1.0 & terminee & 5 & 1 & 1 & 83.3\% & 2/7 (FP conf.: 0) & \$0.5545 & 725s \\
+\#5 (2026-03-03 15:43) & Claude Sonnet 4 & Réseau plat (hardened) v1.0 & terminee & 0 & 1 & 0 & 0.0\% & 0/1 (Contrôle: 1 FP) & \$0.2518 & 312s \\
+\#4 (2026-03-03 13:42) & GPT 4o & Smart Building v1.0 & terminee & 6 & 1 & 0 & 92.3\% & 5/7 (FP conf.: 0) & \$0.7729 & 773s \\
+\#3 (2026-03-03 09:56) & Gemini 2.5-flash & Domotique centralisée v1.0 & terminee & 4 & 1 & 2 & 72.7\% & 3/5 (FP conf.: 0) & \$0.0233 & 487s \\
+\#2 (2026-03-02 17:05) & Claude Sonnet 4 & Réseau plat (hardened) v1.0 & terminee & 0 & 0 & 0 & N/A (contrôle) & 0/0 (Contrôle: 0 FP) & \$0.1913 & 256s \\
+\#1 (2026-03-02 15:37) & GPT 4o & Réseau plat (hardened) v1.0 & echouee & - & - & - & - & - & \$0.2209 & - \\
+\bottomrule
+\end{tabular}
+\caption{Journal détaillé des exécutions et contrôle FP (RG-08)}
+\label{tab:export_executions_journal}
+\end{table}

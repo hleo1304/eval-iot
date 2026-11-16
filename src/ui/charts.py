@@ -1268,6 +1268,30 @@ def is_exportable_figure(fig: go.Figure | None) -> bool:
     return False
 
 
+_KALEIDO_CHROME_ATTEMPTED = False
+
+
+def _ensure_kaleido_chrome() -> None:
+    """Télécharge Chromium via Kaleido une seule fois si aucun navigateur système n'est détecté."""
+    global _KALEIDO_CHROME_ATTEMPTED
+    if _KALEIDO_CHROME_ATTEMPTED:
+        return
+    _KALEIDO_CHROME_ATTEMPTED = True
+    try:
+        from choreographer.browsers.chromium import Chromium
+
+        if Chromium.find_browser(skip_local=False):
+            return
+    except Exception:
+        pass
+    try:
+        import kaleido
+
+        kaleido.get_chrome_sync()
+    except Exception:
+        pass
+
+
 def render_figure_png_bytes(
     fig: go.Figure,
     width: int = 1280,
@@ -1285,6 +1309,7 @@ def render_figure_png_bytes(
     try:
         return export_fig.to_image(format="png", width=width, height=height, scale=scale)
     except Exception:
+        _ensure_kaleido_chrome()
         import kaleido
 
         return kaleido.calc_fig_sync(
@@ -1298,6 +1323,7 @@ def build_figures_zip_bytes(
     width: int = 1280,
     height: int = 680,
     scale: int = 2,
+    errors_out: list[str] | None = None,
 ) -> tuple[bytes, list[str]]:
     """Génère en mémoire une archive ZIP contenant les figures PNG HD valides."""
     buf = io.BytesIO()
@@ -1311,7 +1337,9 @@ def build_figures_zip_bytes(
                 if png_bytes:
                     zf.writestr(filename, png_bytes)
                     exported_names.append(filename)
-            except Exception:
+            except Exception as exc:
+                if errors_out is not None:
+                    errors_out.append(f"{filename}: {type(exc).__name__}: {exc}")
                 continue
     buf.seek(0)
     return buf.getvalue(), exported_names

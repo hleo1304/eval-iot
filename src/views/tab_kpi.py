@@ -1193,15 +1193,22 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                     type="primary",
                     width="stretch",
                 ):
+                    zip_errors: list[str] = []
                     with st.spinner("Génération de l'archive ZIP des figures PNG HD en mémoire..."):
-                        zip_bytes, zip_names = build_figures_zip_bytes(export_figs)
+                        zip_bytes, zip_names = build_figures_zip_bytes(export_figs, errors_out=zip_errors)
                     if zip_bytes and zip_names:
                         st.session_state["_export_zip_bytes"] = zip_bytes
                         st.session_state["_export_zip_names"] = zip_names
                     else:
                         st.session_state.pop("_export_zip_bytes", None)
                         st.session_state.pop("_export_zip_names", None)
-                        st.info("Aucune figure exportable pour le périmètre sélectionné.")
+                        if zip_errors:
+                            st.error(
+                                "Échec du rendu PNG (Kaleido/Chromium requis) : "
+                                + zip_errors[0]
+                            )
+                        else:
+                            st.info("Aucune figure exportable pour le périmètre sélectionné.")
 
                 ready_zip_bytes = st.session_state.get("_export_zip_bytes")
                 ready_zip_names = st.session_state.get("_export_zip_names") or []
