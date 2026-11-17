@@ -730,6 +730,16 @@ def inject_aa_theme() -> None:
             margin-bottom: 0.85rem;
             line-height: 1.4;
         }}
+        @media (max-width: 768px) {{
+            [data-testid="stPlotlyChart"] {{
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }}
+            [data-testid="stPlotlyChart"] .js-plotly-plot,
+            [data-testid="stPlotlyChart"] .plot-container {{
+                min-width: 680px;
+            }}
+        }}
         </style>
         """,
         unsafe_allow_html=True,
