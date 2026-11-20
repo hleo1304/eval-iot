@@ -22,7 +22,7 @@ SELECT
     d.emplacement_signale,
     d.severite_estimee,
     d.probleme_signale,
-    CASE
+    CASE --vp ou fp
         WHEN d.id_occurrence IS NOT NULL THEN 'VP'
         ELSE 'FP'
     END                                                                AS qualification,

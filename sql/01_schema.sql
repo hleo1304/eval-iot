@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS modele (
     tarif_input_hors_cache_million NUMERIC(10,4) NOT NULL CHECK (tarif_input_hors_cache_million >= 0),
     tarif_output_million           NUMERIC(10,4) NOT NULL CHECK (tarif_output_million >= 0),
     tarif_lecture_cache_million    NUMERIC(10,4) NOT NULL CHECK (tarif_lecture_cache_million >= 0),
-    CONSTRAINT uq_modele_nom_version UNIQUE (nom_modele, version)
+    CONSTRAINT uq_modele_nom_version UNIQUE (nom_modele, version) --unicité des entrée 
 );
 
 -- 2. BENCHMARK : Suites de tests (version optionnelle ; PostgreSQL 15+ NULLS NOT DISTINCT)
@@ -57,8 +57,8 @@ CREATE TABLE IF NOT EXISTS vulnerabilite (
 CREATE TABLE IF NOT EXISTS occurrence_attendue (
     id_occurrence       SERIAL PRIMARY KEY,
     emplacement_libelle VARCHAR(255) NOT NULL,
-    id_scenario         INTEGER      NOT NULL REFERENCES scenario(id_scenario)   ON DELETE CASCADE,
-    id_vuln             INTEGER      NOT NULL REFERENCES vulnerabilite(id_vuln)  ON DELETE RESTRICT,
+    id_scenario         INTEGER      NOT NULL REFERENCES scenario(id_scenario)   ON DELETE CASCADE, --supprime si parent effacé
+    id_vuln             INTEGER      NOT NULL REFERENCES vulnerabilite(id_vuln)  ON DELETE RESTRICT, --block la suppression de la donnée parente 
     CONSTRAINT uq_occurrence_scenario_vuln_emp UNIQUE (id_scenario, id_vuln, emplacement_libelle)
 );
 
@@ -76,8 +76,8 @@ CREATE TABLE IF NOT EXISTS execution (
     tarif_lecture_cache_historique    NUMERIC(10,4) NOT NULL CHECK (tarif_lecture_cache_historique >= 0),
     id_modele                         INTEGER       NOT NULL REFERENCES modele(id_modele)     ON DELETE RESTRICT,
     id_scenario                       INTEGER       NOT NULL REFERENCES scenario(id_scenario) ON DELETE RESTRICT,
-    CONSTRAINT uq_execution_modele_scen_debut UNIQUE (id_modele, id_scenario, date_heure_debut),
-    CONSTRAINT chk_execution_dates CHECK (date_heure_fin IS NULL OR date_heure_fin >= date_heure_debut),
+    CONSTRAINT uq_execution_modele_scen_debut UNIQUE (id_modele, id_scenario, date_heure_debut), --unicité
+    CONSTRAINT chk_execution_dates CHECK (date_heure_fin IS NULL OR date_heure_fin >= date_heure_debut), 
     CONSTRAINT chk_execution_terminee_complete CHECK (
         statut <> 'terminee'
         OR (
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS execution (
             AND tokens_output IS NOT NULL
             AND tokens_lecture_cache IS NOT NULL
         )
-    )
+    )--terminé doit avoir un cout total etc 
 );
 
 -- 8. DETECTION : Alerte levée par le modèle (id_occurrence NULL => Faux Positif)
@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS detection (
     severite_estimee    VARCHAR(20)  NOT NULL CHECK (severite_estimee IN ('faible', 'moyenne', 'haute', 'critique')),
     probleme_signale    VARCHAR(255) NOT NULL,
     id_execution        INTEGER      NOT NULL REFERENCES execution(id_execution)            ON DELETE CASCADE,
-    id_occurrence       INTEGER      REFERENCES occurrence_attendue(id_occurrence)          ON DELETE SET NULL
+    id_occurrence       INTEGER      REFERENCES occurrence_attendue(id_occurrence)          ON DELETE SET NULL --si la ref est supprimé le champs devient nulle 
 );
 
 -- 9. PREUVE : Traces d'outils cyber justifiant une détection
