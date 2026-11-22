@@ -97,14 +97,11 @@ _TABLE_META_BY_NAME: dict[str, dict[str, Any]] = {
 
 
 def _render_bundle_9_csv_mode() -> None:
-    """Import du lot complet des 9 fichiers CSV en une seule opération."""
-    render_section_title("Import du lot complet (9 fichiers CSV)", icon="database")
-    st.caption(
-        "Déposez les 9 fichiers CSV (de `modeles.csv` à `preuves.csv`) pour les importer ensemble dans le bon ordre."
-    )
+    """Import du lot complet des fichiers CSV en une seule opération."""
+    render_section_title("Import du lot complet", icon="database")
 
     uploaded_files = st.file_uploader(
-        "Déposez les 9 fichiers CSV",
+        "Sélectionnez ou déposez les fichiers CSV du lot",
         type=["csv"],
         accept_multiple_files=True,
         key="bundle_9_csv_uploader",
@@ -144,14 +141,14 @@ def _render_bundle_9_csv_mode() -> None:
     with col_btn:
         can_import = ready_count == len(IMPORT_ORDER)
         trigger_import = st.button(
-            ":material/cloud_upload: Importer les 9 fichiers",
+            ":material/cloud_upload: Importer le lot",
             type="primary",
             disabled=not can_import,
             key="btn_trigger_bundle_9_import",
         )
     with col_info:
         if not can_import:
-            st.info("Ajoutez les 9 fichiers CSV requis pour lancer l'import.")
+            st.info("Complétez tous les fichiers attendus pour activer l'import.")
 
     if trigger_import:
         try:
@@ -174,7 +171,7 @@ def _render_bundle_9_csv_mode() -> None:
         st.error(st.session_state["last_import_error"])
 
     if st.session_state.get("last_import_report"):
-        st.success("Import des 9 fichiers réussi.")
+        st.success("Import du lot réussi.")
         st.dataframe(
             pd.DataFrame(st.session_state["last_import_report"]),
             width="stretch",

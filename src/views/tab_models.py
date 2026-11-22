@@ -278,10 +278,8 @@ def render_tab_models() -> None:
     render_section_title(
         "Mettre à jour un modèle & ses tarifs",
         icon="sliders",
-        help_text=(
-            "La modification des tarifs s'applique uniquement aux futures exécutions. "
-            "Les coûts des exécutions passées restent inchangés."
-        ),
+        help_text="La modification des tarifs s'applique uniquement aux futures exécutions.",
+        help_placement="right",
     )
 
     with st.expander(

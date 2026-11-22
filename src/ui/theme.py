@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import html
+import inspect
 import json
 import time
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Literal, Mapping
 import zlib
 import streamlit as st
 
 from src.ui.logos import get_lucide_svg, get_provider_logo_html, resolve_provider_key
+
+_CONTAINER_SUPPORTS_HORIZONTAL = "horizontal" in inspect.signature(st.container).parameters
 
 # Palette éditoriale par éditeur officiel sur fond blanc #FFFFFF
 AA_PALETTE: list[str] = [
@@ -235,6 +238,13 @@ def inject_aa_theme() -> None:
             border-right: 1px solid #E5E7EB !important;
         }}
         section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+        section[data-testid="stSidebar"] [data-testid="stElementContainer"],
+        section[data-testid="stSidebar"] [data-testid="stLayoutWrapper"],
+        section[data-testid="stSidebar"] [data-testid="stVerticalBlock"],
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"] {{
+            overflow: visible !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
         section[data-testid="stSidebar"] label,
         section[data-testid="stSidebar"] .stWidgetLabel {{
             background: transparent !important;
@@ -400,6 +410,9 @@ def inject_aa_theme() -> None:
         .aa-kpi-card {{
             position: relative;
             box-sizing: border-box;
+            min-width: 0;
+            width: 100%;
+            overflow: hidden;
             background-color: #FFFFFF;
             border: 1px solid #E5E7EB;
             border-radius: 10px;
@@ -417,6 +430,9 @@ def inject_aa_theme() -> None:
             text-transform: uppercase;
             letter-spacing: 0.06em;
             color: #52525B;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }}
         .aa-kpi-value {{
             font-family: {MONO_STACK};
@@ -426,6 +442,9 @@ def inject_aa_theme() -> None:
             color: #18181B;
             line-height: 1.2;
             margin-top: 0.35rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }}
         .aa-kpi-sub {{
             font-size: 0.75rem;
@@ -435,6 +454,13 @@ def inject_aa_theme() -> None:
             align-items: center;
             gap: 0.4rem;
             flex-wrap: wrap;
+            min-width: 0;
+            max-width: 100%;
+        }}
+        .aa-kpi-sub > span:not(.aa-badge) {{
+            min-width: 0;
+            max-width: 100%;
+            overflow-wrap: anywhere;
         }}
 
         /* Fiche Modèle Focus comparatif */
@@ -473,7 +499,7 @@ def inject_aa_theme() -> None:
             border-radius: 9999px;
         }}
 
-        /* Badges pilules 9999px */
+        /* Badges pilules 9999px (troncature propre sans débordement hors carte) */
         .aa-badge {{
             display: inline-flex;
             align-items: center;
@@ -484,7 +510,18 @@ def inject_aa_theme() -> None:
             font-weight: 600;
             font-variant-numeric: tabular-nums;
             border: 1px solid transparent;
+            box-sizing: border-box;
+            max-width: 100%;
+            min-width: 0;
+            overflow: hidden;
             white-space: nowrap;
+        }}
+        .aa-badge-text {{
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            min-width: 0;
         }}
         .aa-badge-purple {{
             background-color: #F4F4F5;
@@ -817,6 +854,12 @@ def inject_aa_theme() -> None:
             border-radius: 8px !important;
             box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
         }}
+        [data-testid="stExpanderDetails"],
+        [data-testid="stExpanderDetails"] [data-testid="stElementContainer"],
+        [data-testid="stExpanderDetails"] [data-testid="stLayoutWrapper"],
+        [data-testid="stExpanderDetails"] [data-testid="stMarkdownContainer"] {{
+            overflow: visible !important;
+        }}
 
         .aa-section-title {{
             font-size: 1.04rem;
@@ -826,50 +869,124 @@ def inject_aa_theme() -> None:
             margin: 1.25rem 0 0.65rem 0;
             display: flex;
             align-items: center;
-            gap: 0.5rem;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+        }}
+        .aa-sidebar-heading {{
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #18181B;
+            letter-spacing: -0.01em;
+            margin: 0.25rem 0 0.55rem 0;
+            line-height: 1.3;
+        }}
+        .aa-toggle-label-wrap {{
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            flex-wrap: wrap;
+            font-size: 0.875rem;
+            font-weight: 400;
+            color: #18181B;
+            line-height: 1.35;
+            min-width: 0;
         }}
         .aa-help-tip {{
             position: relative;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 16px;
-            height: 16px;
+            width: 17px;
+            height: 17px;
             border-radius: 9999px;
             border: 1px solid #D4D4D8;
+            background-color: #FFFFFF;
             color: #71717A;
+            font-family: {FONT_STACK};
             font-size: 0.68rem;
-            font-weight: 700;
+            font-weight: 600;
             line-height: 1;
+            vertical-align: middle;
             cursor: help;
             flex-shrink: 0;
-            transition: border-color 0.15s ease, color 0.15s ease;
+            user-select: none;
+            transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
         }}
-        .aa-help-tip:hover {{
+        .aa-help-tip:hover,
+        .aa-help-tip:focus {{
             border-color: #18181B;
             color: #18181B;
+            background-color: #F4F4F5;
+            outline: none;
         }}
         .aa-help-tip .aa-help-bubble {{
             visibility: hidden;
             opacity: 0;
             pointer-events: none;
             position: absolute;
+            width: max-content;
+            max-width: min(320px, 44vw);
+            padding: 0.45rem 0.68rem;
+            border-radius: 8px;
+            background-color: #18181B !important;
+            color: #FFFFFF !important;
+            font-size: 0.75rem;
+            font-weight: 400;
+            line-height: 1.4;
+            letter-spacing: 0;
+            text-align: left;
+            white-space: normal;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+            z-index: 99999;
+            transition: opacity 0.12s ease;
+        }}
+        .aa-help-tip--top .aa-help-bubble {{
             left: 50%;
             bottom: calc(100% + 8px);
             transform: translateX(-50%);
-            width: max-content;
-            max-width: 320px;
-            padding: 0.45rem 0.65rem;
-            border-radius: 8px;
-            background-color: #18181B;
-            color: #FFFFFF;
-            font-size: 0.75rem;
-            font-weight: 400;
-            line-height: 1.38;
-            letter-spacing: 0;
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
-            z-index: 9999;
-            transition: opacity 0.12s ease;
+        }}
+        .aa-help-tip--right .aa-help-bubble {{
+            left: calc(100% + 10px);
+            top: 50%;
+            bottom: auto;
+            transform: translateY(-50%);
+        }}
+        .aa-help-tip--bottom .aa-help-bubble {{
+            left: 50%;
+            top: calc(100% + 8px);
+            bottom: auto;
+            transform: translateX(-50%);
+        }}
+        .aa-help-tip--sidebar-top {{
+            position: static;
+        }}
+        .aa-help-tip--sidebar-top .aa-help-bubble {{
+            left: 0;
+            right: 0;
+            bottom: calc(100% + 8px);
+            top: auto;
+            transform: none;
+            width: auto;
+            max-width: 100%;
+            box-sizing: border-box;
+        }}
+        .aa-help-tip--sidebar-bottom {{
+            position: static;
+        }}
+        .aa-help-tip--sidebar-bottom .aa-help-bubble {{
+            left: -40px;
+            right: 0;
+            top: calc(100% + 8px);
+            bottom: auto;
+            transform: none;
+            width: auto;
+            max-width: none;
+            box-sizing: border-box;
         }}
         .aa-help-tip:hover .aa-help-bubble,
         .aa-help-tip:focus .aa-help-bubble {{
@@ -919,14 +1036,18 @@ def inject_aa_theme() -> None:
 
 
 def render_badge(text: str, tone: str = "neutral") -> str:
-    """Construit le HTML d'un badge pilule sécurisé."""
-    safe_text = html.escape(text)
+    """Construit le HTML d'un badge pilule sécurisé avec troncature propre et infobulle complète."""
+    safe_text = html.escape(text, quote=True)
     tone_cls = (
         f"aa-badge-{tone}"
         if tone in {"purple", "mint", "orange", "danger", "neutral"}
         else "aa-badge-neutral"
     )
-    return f'<span class="aa-badge {tone_cls}">{safe_text}</span>'
+    return (
+        f'<span class="aa-badge {tone_cls}" title="{safe_text}">'
+        f'<span class="aa-badge-text">{safe_text}</span>'
+        f'</span>'
+    )
 
 
 def render_sync_badge(label: str = "Base Neon synchronisée • PostgreSQL 16") -> None:
@@ -951,13 +1072,15 @@ def render_kpi_card(
 ) -> None:
     """Affiche une carte KPI claire avec bordure fine et typographie tabular-nums."""
     badge_html = render_badge(badge, badge_tone) if badge else ""
-    sub_html = html.escape(subtitle) if subtitle else ""
+    safe_label = html.escape(label, quote=True)
+    safe_value = html.escape(value, quote=True)
+    sub_html = html.escape(subtitle, quote=True) if subtitle else ""
     st.markdown(
         f"""
         <div class="aa-kpi-card">
-            <div class="aa-kpi-label">{html.escape(label)}</div>
-            <div class="aa-kpi-value">{html.escape(value)}</div>
-            <div class="aa-kpi-sub">{badge_html}<span>{sub_html}</span></div>
+            <div class="aa-kpi-label" title="{safe_label}">{safe_label}</div>
+            <div class="aa-kpi-value" title="{safe_value}">{safe_value}</div>
+            <div class="aa-kpi-sub">{badge_html}<span title="{sub_html}">{sub_html}</span></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -1012,20 +1135,118 @@ def trigger_scroll_to_anchor(anchor_id: str, nonce: Any = None) -> None:
     )
 
 
+HelpPlacement = Literal["top", "right", "bottom", "sidebar-top", "sidebar-bottom"]
+
+
+def build_help_tip_html(
+    help_text: str | None,
+    *,
+    placement: HelpPlacement = "right",
+) -> str:
+    """Construit le HTML du composant unifié d'icône '?' et de son infobulle positionnée."""
+    if not help_text:
+        return ""
+    safe_tip = html.escape(help_text, quote=True)
+    pos_cls = (
+        f"aa-help-tip--{placement}"
+        if placement in {"top", "right", "bottom", "sidebar-top", "sidebar-bottom"}
+        else "aa-help-tip--right"
+    )
+    return (
+        f'<span class="aa-help-tip {pos_cls}" tabindex="0" aria-label="{safe_tip}">?'
+        f'<span class="aa-help-bubble">{safe_tip}</span></span>'
+    )
+
+
+def render_sidebar_heading(
+    title: str,
+    *,
+    icon: str = "database",
+    help_text: str | None = None,
+) -> None:
+    """Affiche un titre de section dans la sidebar avec l'icône '?' unifiée ouvrant au-dessus."""
+    svg_html = get_lucide_svg(icon, size=17, color="#18181B")
+    tip_html = build_help_tip_html(help_text, placement="sidebar-top")
+    st.markdown(
+        f'<div class="aa-sidebar-heading">{svg_html}<span>{html.escape(title)}</span>{tip_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_toggle_with_help(
+    label: str,
+    *,
+    value: bool = False,
+    key: str,
+    help_text: str | None = None,
+    placement: HelpPlacement = "right",
+    icon_prefix: str = "",
+) -> bool:
+    """Affiche un st.toggle accompagné de l'icône '?' unifiée sans recourir au tooltip natif débordant."""
+    tip_html = build_help_tip_html(help_text, placement=placement)
+    if placement == "sidebar-bottom":
+        if _CONTAINER_SUPPORTS_HORIZONTAL:
+            with st.container(
+                horizontal=True,
+                wrap=False,
+                vertical_alignment="center",
+                gap="small",
+                border=False,
+            ):
+                toggled = st.toggle(
+                    label,
+                    value=value,
+                    key=key,
+                    label_visibility="collapsed",
+                    width="content",
+                )
+                st.markdown(
+                    f'<div class="aa-toggle-label-wrap"><span>{html.escape(label)}</span>{tip_html}</div>',
+                    unsafe_allow_html=True,
+                    width="stretch",
+                )
+            return toggled
+        c_sw, c_lbl = st.columns([0.22, 0.78], vertical_alignment="center")
+        with c_sw:
+            toggled = st.toggle(label, value=value, key=key, label_visibility="collapsed")
+        with c_lbl:
+            st.markdown(
+                f'<div class="aa-toggle-label-wrap"><span>{html.escape(label)}</span>{tip_html}</div>',
+                unsafe_allow_html=True,
+            )
+        return toggled
+
+    full_label = f"{icon_prefix}{label}" if icon_prefix else label
+    if _CONTAINER_SUPPORTS_HORIZONTAL:
+        with st.container(
+            horizontal=True,
+            wrap=True,
+            vertical_alignment="center",
+            gap="small",
+            border=False,
+        ):
+            toggled = st.toggle(full_label, value=value, key=key, width="content")
+            if tip_html:
+                st.markdown(tip_html, unsafe_allow_html=True, width="content")
+        return toggled
+    c_sw, c_tip = st.columns([0.92, 0.08], vertical_alignment="center")
+    with c_sw:
+        toggled = st.toggle(full_label, value=value, key=key)
+    with c_tip:
+        if tip_html:
+            st.markdown(tip_html, unsafe_allow_html=True)
+    return toggled
+
+
 def render_section_title(
     title: str,
     icon: str = "bar_chart",
     help_text: str | None = None,
+    help_placement: HelpPlacement = "right",
 ) -> None:
-    """Affiche un intertitre de section avec icône vectorielle monochrome Lucide et info-bulle optionnelle."""
+    """Affiche un intertitre de section avec icône vectorielle monochrome Lucide et info-bulle unifiée."""
     svg_html = get_lucide_svg(icon, size=17, color="#18181B")
-    tip_html = ""
-    if help_text:
-        safe_tip = html.escape(help_text)
-        tip_html = (
-            f'<span class="aa-help-tip" tabindex="0" aria-label="{safe_tip}">?'
-            f'<span class="aa-help-bubble">{safe_tip}</span></span>'
-        )
+    tip_html = build_help_tip_html(help_text, placement=help_placement)
     st.markdown(
         f'<div class="aa-section-title">{svg_html}<span>{html.escape(title)}</span>{tip_html}</div>',
         unsafe_allow_html=True,

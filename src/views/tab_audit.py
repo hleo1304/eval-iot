@@ -24,6 +24,7 @@ from src.ui.theme import (
     render_kpi_card,
     render_scroll_anchor,
     render_section_title,
+    render_toggle_with_help,
     trigger_scroll_to_anchor,
 )
 
@@ -209,10 +210,13 @@ def render_tab_audit() -> None:
         st.dataframe(pd.DataFrame(det_rows), width="stretch", hide_index=True)
 
         with st.expander(":material/edit_note: Modifier l'occurrence associée d'une détection"):
-            demo_trigger = st.toggle(
-                ":material/science: Afficher aussi les occurrences des autres scénarios (mode test)",
+            demo_trigger = render_toggle_with_help(
+                "Afficher aussi les occurrences des autres scénarios (mode test)",
                 value=False,
-                help="Permet de vérifier qu'une détection ne peut pas être rattachée à un autre scénario.",
+                key=f"audit_demo_trigger_{selected_exec_id}",
+                help_text="Permet de tester le blocage lors du rattachement à un autre scénario.",
+                placement="right",
+                icon_prefix=":material/science: ",
             )
             df_occs_all = fetch_occurrence_choices(None if demo_trigger else id_scenario)
             occ_choices_map: dict[int | None, str] = {None: FP_LABEL}
@@ -285,7 +289,8 @@ def render_tab_audit() -> None:
     render_section_title(
         "2. Validation des preuves techniques",
         icon="check_circle",
-        help_text="La validation des preuves met à jour le taux de confirmation sans modifier le score F1.",
+        help_text="Valider les preuves met à jour le taux de confirmation sans modifier le F1.",
+        help_placement="right",
     )
     df_proofs = fetch_detection_proofs(selected_exec_id)
     if df_proofs.empty:

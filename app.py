@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import streamlit as st
 
-from src.db import check_db_health, get_db_environment_info, reset_db_connection_and_caches
+from src.db import check_db_health, reset_db_connection_and_caches
 from src.queries import fetch_db_counts, fetch_filter_options
 from src.ui.logos import get_lucide_svg
-from src.ui.theme import inject_aa_theme, render_badge
+from src.ui.theme import inject_aa_theme, render_sidebar_heading, render_toggle_with_help
 from src.views.tab_audit import render_tab_audit
 from src.views.tab_import import render_tab_import
 from src.views.tab_kpi import render_tab_kpi
@@ -56,23 +56,10 @@ def _on_sidebar_reconnect_db() -> None:
     st.session_state["_db_reconnected_toast"] = True
 
 
-env_info = get_db_environment_info()
 db_ok, db_msg, _ = check_db_health()
+reconnected_flag = bool(st.session_state.pop("_db_reconnected_toast", False))
 
-if st.session_state.pop("_db_reconnected_toast", False):
-    if db_ok:
-        st.toast("Base reconnectée, schéma vérifié et caches rafraîchis.", icon=":material/sync:")
-    else:
-        st.toast("Reconnexion tentée : base PostgreSQL non prête.", icon=":material/error:")
-
-# En-tête éditorial inspiré d'Artificial Analysis (zéro emoji, icône vectorielle Lucide)
-is_neon_db = "Neon" in env_info.get("mode", "")
-if db_ok:
-    db_status_label = "Base Neon · PostgreSQL 16 connecté" if is_neon_db else "PostgreSQL 16 local connecté"
-    health_badge = render_badge(db_status_label, "mint")
-else:
-    health_badge = render_badge("Base PostgreSQL non prête", "danger")
-
+# En-tête éditorial épuré (sans badge base de données redondant)
 hero_icon = get_lucide_svg("shield", size=22, color="#4F46E5")
 st.markdown(
     f"""
@@ -83,9 +70,6 @@ st.markdown(
                     {hero_icon}<span>Eval-IoT : Benchmark Cybersécurité IoT par LLM</span>
                 </a>
             </h1>
-        </div>
-        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            {health_badge}
         </div>
     </div>
     """,
@@ -105,14 +89,23 @@ filters: dict[str, object] = {
 
 # Sidebar : état base (toujours visible) + filtres KPI (uniquement sur la page "kpi")
 with st.sidebar:
-    st.markdown("### :material/database: Connexion & État Base")
+    if reconnected_flag:
+        if db_ok:
+            st.success("Base reconnectée, schéma vérifié et caches rafraîchis.")
+        else:
+            st.error("Reconnexion tentée : base non prête.")
+
+    render_sidebar_heading(
+        "Connexion & État Base",
+        icon="database",
+        help_text="Tester la connexion et rafraîchir le cache.",
+    )
     if db_ok:
         st.button(
-            "Base Neon connectée · PostgreSQL 16" if is_neon_db else "PostgreSQL 16 local connecté",
+            "Base connectée",
             key="sidebar_reconnect_db_btn",
             width="stretch",
             on_click=_on_sidebar_reconnect_db,
-            help="Cliquez pour reconnecter PostgreSQL, revérifier le schéma et rafraîchir immédiatement toutes les données.",
         )
         counts = fetch_db_counts()
         c_a, c_b = st.columns(2)
@@ -126,11 +119,10 @@ with st.sidebar:
         c_f.metric("Preuves", counts.get("preuves", 0))
     else:
         st.button(
-            "Base PostgreSQL non prête · Reconnecter",
+            "Base non prête · Reconnecter",
             key="sidebar_reconnect_db_btn_err",
             width="stretch",
             on_click=_on_sidebar_reconnect_db,
-            help="Cliquez pour retenter la connexion à PostgreSQL et revérifier le schéma.",
         )
         st.error(db_msg)
 
@@ -203,7 +195,6 @@ with st.sidebar:
                     format_func=lambda mid: model_map[mid],
                     key="focus_models_select",
                     placeholder="Tous les modèles (aucun focus)",
-                    help="Active le mode Focus comparatif : affiche les KPI et le classement (#rang / total) de la sélection en haut et met en valeur ces modèles (opacité 100 % vs 22 %) dans tous les graphiques. Astuce : cliquez directement sur une barre ou un point dans un graphique pour activer/désactiver le focus sur ce modèle.",
                 )
                 filters["id_modeles"] = tuple(sel_models) if sel_models else None
                 filter_mem["id_modeles"] = list(sel_models)
@@ -270,11 +261,12 @@ with st.sidebar:
             )
             filter_mem["include_zero_exec"] = bool(filters["include_zero_exec"])
 
-            filters["include_failed_cost"] = st.toggle(
+            filters["include_failed_cost"] = render_toggle_with_help(
                 "Inclure coûts des exécutions échouées",
                 value=bool(filter_mem.get("include_failed_cost", False)),
                 key="toggle_failed_cost",
-                help="Ajoute le coût des tokens consommés par les exécutions 'echouee' au budget USD (les scores F1/P/R restent strictement sur 'terminee').",
+                help_text="Ajoute le coût des exécutions échouées au budget total, sans impacter les scores F1.",
+                placement="sidebar-bottom",
             )
             filter_mem["include_failed_cost"] = bool(filters["include_failed_cost"])
 

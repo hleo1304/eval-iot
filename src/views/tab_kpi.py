@@ -677,12 +677,12 @@ def _render_exports_fragment(
                 st.info("Aucune figure exportable pour le périmètre sélectionné.")
             else:
                 if st.button(
-                    ":material/folder_zip: Préparer l'archive ZIP (figures HD)",
+                    ":material/folder_zip: Générer les figures HD (ZIP)",
                     type="primary",
                     width="stretch",
                 ):
                     zip_errors: list[str] = []
-                    with st.spinner("Génération de l'archive ZIP des figures PNG HD en mémoire..."):
+                    with st.spinner("Préparation de l'archive ZIP (figures HD)..."):
                         zip_bytes, zip_names = build_figures_zip_bytes(export_figs, errors_out=zip_errors)
                     if zip_bytes and zip_names:
                         st.session_state["_export_zip_bytes"] = zip_bytes
@@ -702,7 +702,7 @@ def _render_exports_fragment(
                 ready_zip_names = st.session_state.get("_export_zip_names") or []
                 if ready_zip_bytes and ready_zip_names:
                     st.download_button(
-                        f":material/download: Télécharger eval_iot_figures_hd.zip ({len(ready_zip_names)} figures)",
+                        f":material/download: Télécharger les figures HD ({len(ready_zip_names)} PNG)",
                         data=ready_zip_bytes,
                         file_name="eval_iot_figures_hd.zip",
                         mime="application/zip",
@@ -721,7 +721,7 @@ def _render_exports_fragment(
 
             latex_data: Any = _build_latex_bytes if _SUPPORTS_DEFERRED_DOWNLOAD else _build_latex_bytes()
             st.download_button(
-                ":material/description: Télécharger eval_iot_tableaux.tex",
+                ":material/description: Télécharger les tableaux LaTeX (.tex)",
                 data=latex_data,
                 file_name="eval_iot_tableaux.tex",
                 mime="text/plain",
@@ -827,11 +827,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                 type="primary" if zoom_active else "secondary",
                 width="stretch",
                 on_click=_on_toggle_focus_zoom,
-                help=(
-                    "Affiche pour chaque graphique uniquement les 6 modèles les plus proches du modèle ciblé "
-                    "selon l'indicateur propre à ce graphique (Score F1, latence, coût, distance 2D sur les nuages de points, "
-                    "volume de détections ou tarif). Les tableaux (Leaderboard et Matrice) restent complets."
-                ),
+                help="Limite les graphiques aux 6 modèles les plus proches de la sélection.",
             )
         with fb_col3:
             st.button(
@@ -1206,10 +1202,8 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         render_section_title(
             "Fiabilité des détections & Coûts API",
             icon="check_circle",
-            help_text=(
-                "Les preuves validées mesurent la fiabilité opérationnelle sans modifier le score F1. "
-                "Chaque exécution conserve le tarif en vigueur à sa date."
-            ),
+            help_text="Les preuves valident la fiabilité sans modifier le F1, et chaque exécution garde son tarif d'origine.",
+            help_placement="right",
         )
         if show_cost_breakdown:
             r3_c1, r3_c2 = st.columns(2)

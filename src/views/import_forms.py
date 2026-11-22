@@ -179,10 +179,6 @@ def render_context_window_selectbox(
         index=default_idx,
         accept_new_options=True,
         placeholder="Choisir un palier ou saisir un nombre...",
-        help=(
-            "Sélectionnez un palier standard (4 096 à 1 000 000 tokens) "
-            "ou saisissez directement une valeur personnalisée (nombre entier de tokens)."
-        ),
         key=key,
     )
 
