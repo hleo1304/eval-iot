@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import re
 
 # Couleurs officielles par éditeur connu (9 grands éditeurs)
@@ -133,6 +134,7 @@ def _sanitize_hex_color(color: str | None) -> str:
     return PROVIDER_BADGE_COLORS["Default"]
 
 
+@functools.lru_cache(maxsize=64)
 def get_provider_logo_uri(
     editeur_or_model: str | None,
     fallback_color: str | None = None,

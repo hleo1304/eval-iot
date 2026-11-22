@@ -7,7 +7,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from src.db import clear_data_caches, db_transaction, query_df
+from src.db import clear_data_caches, db_transaction, query_df, query_dfs, register_table_cache
 
 
 def _build_exec_where(
@@ -44,6 +44,7 @@ def _build_exec_where(
     return where_sql, params
 
 
+@register_table_cache(("modele", "benchmark", "scenario", "execution", "detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_db_counts() -> dict[str, int]:
     """Retourne les effectifs globaux pour la sidebar."""
@@ -65,48 +66,136 @@ def fetch_db_counts() -> dict[str, int]:
     return {k: int(v) for k, v in df.iloc[0].to_dict().items()}
 
 
+@register_table_cache(("benchmark", "modele", "scenario", "benchmark_scenario"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_filter_options() -> dict[str, pd.DataFrame]:
-    """Charge les listes de référence pour les filtres de l'interface."""
-    benchmarks = query_df(
-        """
-        SELECT id_benchmark, nom, version,
-               CASE WHEN version IS NULL THEN nom ELSE nom || ' v' || version END AS label
-        FROM benchmark
-        ORDER BY id_benchmark;
-        """
+    """Charge les listes de référence pour les filtres en 1 seule connexion poolée (Opt. 1)."""
+    return query_dfs(
+        {
+            "benchmarks": """
+                SELECT id_benchmark, nom, version,
+                       CASE WHEN version IS NULL THEN nom ELSE nom || ' v' || version END AS label
+                FROM benchmark
+                ORDER BY id_benchmark;
+            """,
+            "modeles": """
+                SELECT id_modele, nom_modele, editeur, version, mode_utilisation,
+                       nom_modele || ' ' || version || ' (' || editeur || ')' AS label
+                FROM modele
+                ORDER BY editeur, nom_modele, version;
+            """,
+            "scenarios": """
+                SELECT id_scenario, nom, version, difficulte,
+                       nom || ' v' || version || ' [' || difficulte || ']' AS label
+                FROM scenario
+                ORDER BY id_scenario;
+            """,
+            "benchmark_scenarios": """
+                SELECT id_benchmark, id_scenario
+                FROM benchmark_scenario
+                ORDER BY id_benchmark, id_scenario;
+            """,
+        }
     )
-    modeles = query_df(
-        """
-        SELECT id_modele, nom_modele, editeur, version, mode_utilisation,
-               nom_modele || ' ' || version || ' (' || editeur || ')' AS label
-        FROM modele
-        ORDER BY editeur, nom_modele, version;
-        """
+
+
+def compute_summary_kpis_from_exec_df(df_exec: pd.DataFrame) -> dict[str, Any]:
+    """Calcule les KPI synthétiques en mémoire depuis df_exec (équivalent exact de fetch_summary_kpis, Opt. 6)."""
+    if df_exec is None or df_exec.empty:
+        return {
+            "nb_terminees": 0,
+            "nb_echouees": 0,
+            "nb_en_cours": 0,
+            "total_vp": 0,
+            "total_fp": 0,
+            "total_fn": 0,
+            "cout_terminees_usd": 0.0,
+            "cout_echouees_usd": 0.0,
+            "cout_avec_echecs_usd": 0.0,
+            "total_detections": 0,
+            "total_confirmees": 0,
+            "duree_moyenne_sec": None,
+            "precision_globale": None,
+            "rappel_global": None,
+            "f1_global": None,
+            "taux_confirmation_pct": None,
+        }
+
+    statut_s = df_exec["statut"].astype(str)
+    mask_term = statut_s == "terminee"
+    mask_fail = statut_s == "echouee"
+    mask_run = statut_s == "en_cours"
+
+    df_term = df_exec[mask_term]
+    df_fail = df_exec[mask_fail]
+
+    nb_terminees = int(mask_term.sum())
+    nb_echouees = int(mask_fail.sum())
+    nb_en_cours = int(mask_run.sum())
+
+    total_vp = int(pd.to_numeric(df_term["vp"], errors="coerce").fillna(0).sum()) if nb_terminees else 0
+    total_fp = int(pd.to_numeric(df_term["fp"], errors="coerce").fillna(0).sum()) if nb_terminees else 0
+    total_fn = int(pd.to_numeric(df_term["fn"], errors="coerce").fillna(0).sum()) if nb_terminees else 0
+
+    cout_terminees = round(
+        float(pd.to_numeric(df_term["cout_total_usd"], errors="coerce").fillna(0.0).sum()), 6
+    ) if nb_terminees else 0.0
+    cout_echouees = round(
+        float(pd.to_numeric(df_fail["cout_total_usd"], errors="coerce").fillna(0.0).sum()), 6
+    ) if nb_echouees else 0.0
+    cout_avec_echecs = round(
+        float(pd.to_numeric(df_exec["cout_total_usd"], errors="coerce").fillna(0.0).sum()), 6
     )
-    scenarios = query_df(
-        """
-        SELECT id_scenario, nom, version, difficulte,
-               nom || ' v' || version || ' [' || difficulte || ']' AS label
-        FROM scenario
-        ORDER BY id_scenario;
-        """
+
+    total_detections = (
+        int(pd.to_numeric(df_term["nb_detections_totales"], errors="coerce").fillna(0).sum())
+        if nb_terminees
+        else 0
     )
-    benchmark_scenarios = query_df(
-        """
-        SELECT id_benchmark, id_scenario
-        FROM benchmark_scenario
-        ORDER BY id_benchmark, id_scenario;
-        """
+    total_confirmees = (
+        int(pd.to_numeric(df_term["nb_detections_confirmees"], errors="coerce").fillna(0).sum())
+        if nb_terminees
+        else 0
     )
+
+    dur_vals = pd.to_numeric(df_term["duree_secondes"], errors="coerce").dropna() if nb_terminees else pd.Series(dtype=float)
+    duree_moyenne_sec = round(float(dur_vals.mean()), 1) if not dur_vals.empty else None
+
+    precision_globale = (
+        round(total_vp / (total_vp + total_fp), 6) if (total_vp + total_fp) > 0 else None
+    )
+    rappel_global = (
+        round(total_vp / (total_vp + total_fn), 6) if (total_vp + total_fn) > 0 else None
+    )
+    f1_denom = 2 * total_vp + total_fp + total_fn
+    f1_global = round((2.0 * total_vp) / f1_denom, 6) if f1_denom > 0 else None
+    taux_confirmation_pct = (
+        round((total_confirmees * 100.0) / total_detections, 2) if total_detections > 0 else None
+    )
+
     return {
-        "benchmarks": benchmarks,
-        "modeles": modeles,
-        "scenarios": scenarios,
-        "benchmark_scenarios": benchmark_scenarios,
+        "nb_terminees": nb_terminees,
+        "nb_echouees": nb_echouees,
+        "nb_en_cours": nb_en_cours,
+        "total_vp": total_vp,
+        "total_fp": total_fp,
+        "total_fn": total_fn,
+        "cout_terminees_usd": cout_terminees,
+        "cout_echouees_usd": cout_echouees,
+        "cout_avec_echecs_usd": cout_avec_echecs,
+        "total_detections": total_detections,
+        "total_confirmees": total_confirmees,
+        "duree_moyenne_sec": duree_moyenne_sec,
+        "precision_globale": precision_globale,
+        "rappel_global": rappel_global,
+        "f1_global": f1_global,
+        "taux_confirmation_pct": taux_confirmation_pct,
     }
 
 
+@register_table_cache(
+    ("modele", "scenario", "benchmark_scenario", "occurrence_attendue", "execution", "detection", "preuve")
+)
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_summary_kpis(
     id_benchmark: int | None = None,
@@ -152,6 +241,9 @@ def fetch_summary_kpis(
     return df.iloc[0].to_dict() if not df.empty else {}
 
 
+@register_table_cache(
+    ("modele", "benchmark", "scenario", "benchmark_scenario", "occurrence_attendue", "execution", "detection", "preuve")
+)
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_benchmark_leaderboard(
     id_benchmark: int | None = None,
@@ -243,6 +335,9 @@ def fetch_benchmark_leaderboard(
     return query_df(sql, tuple(exec_params + m_params))
 
 
+@register_table_cache(
+    ("modele", "scenario", "benchmark_scenario", "occurrence_attendue", "execution", "detection", "preuve")
+)
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_execution_kpis(
     id_benchmark: int | None = None,
@@ -264,6 +359,9 @@ def fetch_execution_kpis(
     return query_df(sql, tuple(params))
 
 
+@register_table_cache(
+    ("modele", "scenario", "benchmark_scenario", "occurrence_attendue", "execution", "detection")
+)
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_scenario_matrix_kpis(
     id_benchmark: int | None = None,
@@ -359,39 +457,46 @@ def fetch_scenario_matrix_kpis(
     return query_df(sql, tuple(m_params + s_params))
 
 
+@register_table_cache(("modele", "execution"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_tariff_history_series(
     id_modeles: tuple[int, ...] | None = None,
 ) -> pd.DataFrame:
-    """Retourne les exécutions avec décomposition des coûts et tarifs historiques (RG-05)."""
-    clause = "WHERE ke.tokens_input_hors_cache IS NOT NULL"
+    """Retourne les exécutions avec décomposition des coûts et tarifs historiques (RG-05) sans passer par v_kpi_execution."""
+    clause = "WHERE e.tokens_input_hors_cache IS NOT NULL"
     params: list[Any] = []
     if id_modeles:
-        clause += " AND ke.id_modele = ANY(%s)"
+        clause += " AND e.id_modele = ANY(%s)"
         params.append(list(id_modeles))
     sql = f"""
     SELECT
-        ke.id_execution,
-        ke.date_heure_debut,
-        ke.statut,
-        ke.id_modele,
-        ke.nom_modele || ' ' || ke.modele_version AS modele_label,
-        ke.editeur,
-        ke.mode_utilisation,
-        ke.cout_input_usd,
-        ke.cout_output_usd,
-        ke.cout_cache_usd,
-        ke.cout_total_usd,
-        ke.tarif_input_hors_cache_historique,
-        ke.tarif_output_historique,
-        ke.tarif_lecture_cache_historique
-    FROM v_kpi_execution ke
+        e.id_execution,
+        e.date_heure_debut,
+        e.statut,
+        e.id_modele,
+        m.nom_modele || ' ' || m.version                                                              AS modele_label,
+        m.editeur,
+        m.mode_utilisation,
+        ROUND((e.tokens_input_hors_cache * e.tarif_input_hors_cache_historique) / 1000000.0, 6)       AS cout_input_usd,
+        ROUND((e.tokens_output * e.tarif_output_historique) / 1000000.0, 6)                           AS cout_output_usd,
+        ROUND((e.tokens_lecture_cache * e.tarif_lecture_cache_historique) / 1000000.0, 6)             AS cout_cache_usd,
+        ROUND((
+            (e.tokens_input_hors_cache * e.tarif_input_hors_cache_historique)
+            + (e.tokens_output * e.tarif_output_historique)
+            + (e.tokens_lecture_cache * e.tarif_lecture_cache_historique)
+        ) / 1000000.0, 6)                                                                             AS cout_total_usd,
+        e.tarif_input_hors_cache_historique,
+        e.tarif_output_historique,
+        e.tarif_lecture_cache_historique
+    FROM execution e
+    JOIN modele m ON m.id_modele = e.id_modele
     {clause}
-    ORDER BY ke.date_heure_debut ASC;
+    ORDER BY e.date_heure_debut ASC;
     """
     return query_df(sql, tuple(params))
 
 
+@register_table_cache(("modele", "scenario", "benchmark_scenario", "execution", "detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_detection_rg08_breakdown(
     id_benchmark: int | None = None,
@@ -400,17 +505,17 @@ def fetch_detection_rg08_breakdown(
     difficultes: tuple[str, ...] | None = None,
     id_scenarios: tuple[int, ...] | None = None,
 ) -> pd.DataFrame:
-    """Agrège les détections brutes par qualification (VP/FP) et confirmation (RG-08)."""
+    """Agrège les détections brutes par qualification (VP/FP) et confirmation (RG-08) sans jointures redondantes."""
     clauses = ["e.statut = 'terminee'"]
     params: list[Any] = []
 
     if id_benchmark is not None:
         clauses.append(
-            "EXISTS (SELECT 1 FROM benchmark_scenario bs WHERE bs.id_scenario = vd.id_scenario AND bs.id_benchmark = %s)"
+            "EXISTS (SELECT 1 FROM benchmark_scenario bs WHERE bs.id_scenario = e.id_scenario AND bs.id_benchmark = %s)"
         )
         params.append(id_benchmark)
     if id_modeles:
-        clauses.append("vd.id_modele = ANY(%s)")
+        clauses.append("e.id_modele = ANY(%s)")
         params.append(list(id_modeles))
     if mode_utilisation and mode_utilisation != "Tous":
         clauses.append("m.mode_utilisation = %s")
@@ -419,25 +524,40 @@ def fetch_detection_rg08_breakdown(
         clauses.append("s.difficulte = ANY(%s)")
         params.append(list(difficultes))
     if id_scenarios:
-        clauses.append("vd.id_scenario = ANY(%s)")
+        clauses.append("e.id_scenario = ANY(%s)")
         params.append(list(id_scenarios))
 
     sql = f"""
+    WITH det_flags AS (
+        SELECT
+            e.id_modele,
+            m.nom_modele,
+            m.version AS modele_version,
+            m.editeur,
+            d.id_occurrence,
+            EXISTS (
+                SELECT 1
+                FROM preuve p
+                WHERE p.id_detection = d.id_detection
+                  AND p.statut_validation = 'acceptee'
+            ) AS est_confirmee
+        FROM detection d
+        JOIN execution e ON e.id_execution = d.id_execution
+        JOIN modele m    ON m.id_modele = e.id_modele
+        JOIN scenario s  ON s.id_scenario = e.id_scenario
+        WHERE {' AND '.join(clauses)}
+    )
     SELECT
-        vd.id_modele,
-        vd.nom_modele || ' ' || vd.modele_version                                          AS modele_label,
-        vd.editeur,
-        COUNT(*) FILTER (WHERE vd.qualification = 'VP' AND vd.est_confirmee)::INTEGER      AS vp_confirmees,
-        COUNT(*) FILTER (WHERE vd.qualification = 'VP' AND NOT vd.est_confirmee)::INTEGER  AS vp_non_confirmees,
-        COUNT(*) FILTER (WHERE vd.qualification = 'FP' AND vd.est_confirmee)::INTEGER      AS fp_confirmes,
-        COUNT(*) FILTER (WHERE vd.qualification = 'FP' AND NOT vd.est_confirmee)::INTEGER  AS fp_non_confirmes,
+        id_modele,
+        nom_modele || ' ' || modele_version                                                AS modele_label,
+        editeur,
+        COUNT(*) FILTER (WHERE id_occurrence IS NOT NULL AND est_confirmee)::INTEGER       AS vp_confirmees,
+        COUNT(*) FILTER (WHERE id_occurrence IS NOT NULL AND NOT est_confirmee)::INTEGER   AS vp_non_confirmees,
+        COUNT(*) FILTER (WHERE id_occurrence IS NULL AND est_confirmee)::INTEGER           AS fp_confirmes,
+        COUNT(*) FILTER (WHERE id_occurrence IS NULL AND NOT est_confirmee)::INTEGER       AS fp_non_confirmes,
         COUNT(*)::INTEGER                                                                  AS total_brut
-    FROM v_detection_details vd
-    JOIN execution e ON e.id_execution = vd.id_execution
-    JOIN modele m    ON m.id_modele = vd.id_modele
-    JOIN scenario s  ON s.id_scenario = vd.id_scenario
-    WHERE {' AND '.join(clauses)}
-    GROUP BY vd.id_modele, vd.nom_modele, vd.modele_version, vd.editeur
+    FROM det_flags
+    GROUP BY id_modele, nom_modele, modele_version, editeur
     ORDER BY total_brut DESC, modele_label;
     """
     return query_df(sql, tuple(params))
@@ -447,6 +567,7 @@ def fetch_detection_rg08_breakdown(
 # Requêtes & mutations dédiées à l'onglet Audit & Correction
 # ============================================================================
 
+@register_table_cache(("modele", "scenario", "occurrence_attendue", "execution", "detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_audit_executions() -> pd.DataFrame:
     """Liste les exécutions enrichies pour sélection dans l'onglet Audit."""
@@ -477,6 +598,9 @@ def fetch_audit_executions() -> pd.DataFrame:
     )
 
 
+@register_table_cache(
+    ("modele", "scenario", "vulnerabilite", "occurrence_attendue", "execution", "detection", "preuve")
+)
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_execution_detections(id_execution: int) -> pd.DataFrame:
     """Retourne les détections qualifiées d'une exécution depuis v_detection_details."""
@@ -506,6 +630,7 @@ def fetch_execution_detections(id_execution: int) -> pd.DataFrame:
     )
 
 
+@register_table_cache(("scenario", "vulnerabilite", "occurrence_attendue"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_occurrence_choices(id_scenario: int | None = None) -> pd.DataFrame:
     """Liste les occurrences attendues disponibles (filtrées par scénario ou complètes)."""
@@ -530,6 +655,7 @@ def fetch_occurrence_choices(id_scenario: int | None = None) -> pd.DataFrame:
     )
 
 
+@register_table_cache(("detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_detection_proofs(id_execution: int) -> pd.DataFrame:
     """Liste toutes les preuves associées aux détections d'une exécution."""
@@ -555,30 +681,28 @@ def fetch_detection_proofs(id_execution: int) -> pd.DataFrame:
 
 
 def update_detection_occurrences(updates: list[tuple[int, int | None]]) -> int:
-    """Met à jour id_occurrence sur une liste de détections (protégé par trigger PL/pgSQL)."""
+    """Met à jour id_occurrence sur une liste de détections en lot (protégé par trigger PL/pgSQL)."""
     if not updates:
         return 0
     with db_transaction() as conn:
         with conn.cursor() as cur:
-            for id_detection, id_occurrence in updates:
-                cur.execute(
-                    "UPDATE detection SET id_occurrence = %s WHERE id_detection = %s;",
-                    (id_occurrence, id_detection),
-                )
-    clear_data_caches()
+            cur.executemany(
+                "UPDATE detection SET id_occurrence = %s WHERE id_detection = %s;",
+                [(id_occurrence, id_detection) for id_detection, id_occurrence in updates],
+            )
+    clear_data_caches(("detection",))
     return len(updates)
 
 
 def update_proof_statuses(updates: list[tuple[int, str]]) -> int:
-    """Met à jour statut_validation sur une liste de preuves (RG-08)."""
+    """Met à jour statut_validation sur une liste de preuves en lot (RG-08)."""
     if not updates:
         return 0
     with db_transaction() as conn:
         with conn.cursor() as cur:
-            for id_preuve, statut in updates:
-                cur.execute(
-                    "UPDATE preuve SET statut_validation = %s WHERE id_preuve = %s;",
-                    (statut, id_preuve),
-                )
-    clear_data_caches()
+            cur.executemany(
+                "UPDATE preuve SET statut_validation = %s WHERE id_preuve = %s;",
+                [(statut, id_preuve) for id_preuve, statut in updates],
+            )
+    clear_data_caches(("preuve",))
     return len(updates)

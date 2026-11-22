@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass, field
+from datetime import datetime
 import io
 from typing import Any, BinaryIO, Mapping
 
@@ -185,8 +186,39 @@ def _require_code(mapping: dict[str, int], code: str | None, csv_name: str, row_
     return mapping[code]
 
 
+def _norm_ts_key(val: Any) -> str:
+    """Normalise un horodatage Python ou chaîne CSV au format canonique 'YYYY-MM-DD HH:MM:SS'."""
+    if isinstance(val, datetime):
+        return val.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+    if val is None:
+        return ""
+    txt = str(val).strip()
+    try:
+        dt = datetime.fromisoformat(txt.replace("Z", ""))
+        return dt.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return txt
+
+
+def _executemany_fetchone(
+    cur: psycopg.Cursor[Any],
+    query: str,
+    params_list: list[tuple[Any, ...]],
+) -> list[tuple[Any, ...] | None]:
+    """Exécute un lot RETURNING via pipeline Psycopg 3 (1 RTT) et retourne fetchone() pour chaque entrée."""
+    if not params_list:
+        return []
+    cur.executemany(query, params_list, returning=True)
+    results: list[tuple[Any, ...] | None] = []
+    while True:
+        results.append(cur.fetchone())
+        if not cur.nextset():
+            break
+    return results
+
+
 def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportReport:
-    """Importe les 9 CSV dans PostgreSQL au sein d'une transaction atomique unique."""
+    """Importe les 9 CSV dans PostgreSQL en lots pipelinés au sein d'une transaction atomique unique (Opt. 3)."""
     parsed = parse_uploaded_csvs(files_by_name)
     report = ImportReport()
 
@@ -205,6 +237,8 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
             with conn.cursor() as cur:
                 # 1a. Modèles
                 st_m = report.stats["modeles.csv"]
+                m_meta: list[tuple[str, float, float, float]] = []
+                m_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["modeles.csv"], start=2):
                     st_m.total_csv += 1
                     code = _blank_to_none(row["code_modele"])
@@ -213,22 +247,8 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                     t_in = _to_float_or_none(row["tarif_input_hors_cache_million"], "tarif_input_hors_cache_million", "modeles.csv", idx)
                     t_out = _to_float_or_none(row["tarif_output_million"], "tarif_output_million", "modeles.csv", idx)
                     t_cache = _to_float_or_none(row["tarif_lecture_cache_million"], "tarif_lecture_cache_million", "modeles.csv", idx)
-                    cur.execute(
-                        """
-                        INSERT INTO modele (
-                            nom_modele, editeur, version, taille_contexte_tokens, mode_utilisation,
-                            tarif_input_hors_cache_million, tarif_output_million, tarif_lecture_cache_million
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT ON CONSTRAINT uq_modele_nom_version DO UPDATE SET
-                            editeur = EXCLUDED.editeur,
-                            taille_contexte_tokens = EXCLUDED.taille_contexte_tokens,
-                            mode_utilisation = EXCLUDED.mode_utilisation,
-                            tarif_input_hors_cache_million = EXCLUDED.tarif_input_hors_cache_million,
-                            tarif_output_million = EXCLUDED.tarif_output_million,
-                            tarif_lecture_cache_million = EXCLUDED.tarif_lecture_cache_million
-                        RETURNING id_modele, (xmax = 0) AS inserted;
-                        """,
+                    m_meta.append((code, t_in or 0.0, t_out or 0.0, t_cache or 0.0))
+                    m_params.append(
                         (
                             _blank_to_none(row["nom_modele"]),
                             _blank_to_none(row["editeur"]),
@@ -238,11 +258,32 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                             t_in,
                             t_out,
                             t_cache,
-                        ),
+                        )
                     )
-                    id_m, inserted = cur.fetchone()
-                    modele_ids[code] = id_m
-                    modele_tarifs[code] = (t_in or 0.0, t_out or 0.0, t_cache or 0.0)
+                m_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO modele (
+                        nom_modele, editeur, version, taille_contexte_tokens, mode_utilisation,
+                        tarif_input_hors_cache_million, tarif_output_million, tarif_lecture_cache_million
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT ON CONSTRAINT uq_modele_nom_version DO UPDATE SET
+                        editeur = EXCLUDED.editeur,
+                        taille_contexte_tokens = EXCLUDED.taille_contexte_tokens,
+                        mode_utilisation = EXCLUDED.mode_utilisation,
+                        tarif_input_hors_cache_million = EXCLUDED.tarif_input_hors_cache_million,
+                        tarif_output_million = EXCLUDED.tarif_output_million,
+                        tarif_lecture_cache_million = EXCLUDED.tarif_lecture_cache_million
+                    RETURNING id_modele, (xmax = 0) AS inserted;
+                    """,
+                    m_params,
+                )
+                for (code, t_in_v, t_out_v, t_cache_v), res in zip(m_meta, m_results):
+                    assert res is not None
+                    id_m, inserted = res
+                    modele_ids[code] = int(id_m)
+                    modele_tarifs[code] = (t_in_v, t_out_v, t_cache_v)
                     if inserted:
                         st_m.inserted += 1
                     else:
@@ -250,23 +291,30 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
 
                 # 1b. Benchmarks
                 st_b = report.stats["benchmarks.csv"]
+                b_codes: list[str] = []
+                b_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["benchmarks.csv"], start=2):
                     st_b.total_csv += 1
                     code = _blank_to_none(row["code_benchmark"])
                     if not code:
                         raise CsvImportError(f"benchmarks.csv ligne {idx} : code_benchmark vide.")
-                    cur.execute(
-                        """
-                        INSERT INTO benchmark (nom, version)
-                        VALUES (%s, %s)
-                        ON CONFLICT ON CONSTRAINT uq_benchmark_nom_version DO UPDATE SET
-                            nom = EXCLUDED.nom
-                        RETURNING id_benchmark, (xmax = 0) AS inserted;
-                        """,
-                        (_blank_to_none(row["nom"]), _blank_to_none(row["version"])),
-                    )
-                    id_b, inserted = cur.fetchone()
-                    benchmark_ids[code] = id_b
+                    b_codes.append(code)
+                    b_params.append((_blank_to_none(row["nom"]), _blank_to_none(row["version"])))
+                b_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO benchmark (nom, version)
+                    VALUES (%s, %s)
+                    ON CONFLICT ON CONSTRAINT uq_benchmark_nom_version DO UPDATE SET
+                        nom = EXCLUDED.nom
+                    RETURNING id_benchmark, (xmax = 0) AS inserted;
+                    """,
+                    b_params,
+                )
+                for code, res in zip(b_codes, b_results):
+                    assert res is not None
+                    id_b, inserted = res
+                    benchmark_ids[code] = int(id_b)
                     if inserted:
                         st_b.inserted += 1
                     else:
@@ -274,29 +322,38 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
 
                 # 1c. Scénarios
                 st_s = report.stats["scenarios.csv"]
+                s_codes: list[str] = []
+                s_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["scenarios.csv"], start=2):
                     st_s.total_csv += 1
                     code = _blank_to_none(row["code_scenario"])
                     if not code:
                         raise CsvImportError(f"scenarios.csv ligne {idx} : code_scenario vide.")
-                    cur.execute(
-                        """
-                        INSERT INTO scenario (nom, description, version, difficulte)
-                        VALUES (%s, %s, %s, %s)
-                        ON CONFLICT ON CONSTRAINT uq_scenario_nom_version DO UPDATE SET
-                            description = EXCLUDED.description,
-                            difficulte = EXCLUDED.difficulte
-                        RETURNING id_scenario, (xmax = 0) AS inserted;
-                        """,
+                    s_codes.append(code)
+                    s_params.append(
                         (
                             _blank_to_none(row["nom"]),
                             _blank_to_none(row["description"]),
                             _blank_to_none(row["version"]),
                             _blank_to_none(row["difficulte"]),
-                        ),
+                        )
                     )
-                    id_s, inserted = cur.fetchone()
-                    scenario_ids[code] = id_s
+                s_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO scenario (nom, description, version, difficulte)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT ON CONSTRAINT uq_scenario_nom_version DO UPDATE SET
+                        description = EXCLUDED.description,
+                        difficulte = EXCLUDED.difficulte
+                    RETURNING id_scenario, (xmax = 0) AS inserted;
+                    """,
+                    s_params,
+                )
+                for code, res in zip(s_codes, s_results):
+                    assert res is not None
+                    id_s, inserted = res
+                    scenario_ids[code] = int(id_s)
                     if inserted:
                         st_s.inserted += 1
                     else:
@@ -304,52 +361,65 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
 
                 # 2a. Benchmark <-> Scénario (N:N)
                 st_bs = report.stats["benchmark_scenario.csv"]
+                bs_params: list[tuple[int, int]] = []
                 for idx, row in enumerate(parsed["benchmark_scenario.csv"], start=2):
                     st_bs.total_csv += 1
                     id_b = _require_code(benchmark_ids, _blank_to_none(row["code_benchmark"]), "benchmark_scenario.csv", idx, "code_benchmark")
                     id_s = _require_code(scenario_ids, _blank_to_none(row["code_scenario"]), "benchmark_scenario.csv", idx, "code_scenario")
-                    cur.execute(
-                        """
-                        INSERT INTO benchmark_scenario (id_benchmark, id_scenario)
-                        VALUES (%s, %s)
-                        ON CONFLICT (id_benchmark, id_scenario) DO NOTHING
-                        RETURNING id_benchmark;
-                        """,
-                        (id_b, id_s),
-                    )
-                    if cur.fetchone() is not None:
+                    bs_params.append((id_b, id_s))
+                bs_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO benchmark_scenario (id_benchmark, id_scenario)
+                    VALUES (%s, %s)
+                    ON CONFLICT (id_benchmark, id_scenario) DO NOTHING
+                    RETURNING id_benchmark;
+                    """,
+                    bs_params,
+                )
+                for res in bs_results:
+                    if res is not None:
                         st_bs.inserted += 1
                     else:
                         st_bs.skipped += 1
 
                 # 2b. Vulnérabilités
                 st_v = report.stats["vulnerabilites.csv"]
+                v_codes: list[str] = []
+                v_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["vulnerabilites.csv"], start=2):
                     st_v.total_csv += 1
                     code = _blank_to_none(row["code_vuln"])
                     if not code:
                         raise CsvImportError(f"vulnerabilites.csv ligne {idx} : code_vuln vide.")
-                    cur.execute(
-                        """
-                        INSERT INTO vulnerabilite (nom, description, severite, categorie, reference_cve)
-                        VALUES (%s, %s, %s, %s, %s)
-                        ON CONFLICT ON CONSTRAINT uq_vulnerabilite_nom DO UPDATE SET
-                            description = EXCLUDED.description,
-                            severite = EXCLUDED.severite,
-                            categorie = EXCLUDED.categorie,
-                            reference_cve = EXCLUDED.reference_cve
-                        RETURNING id_vuln, (xmax = 0) AS inserted;
-                        """,
+                    v_codes.append(code)
+                    v_params.append(
                         (
                             _blank_to_none(row["nom"]),
                             _blank_to_none(row["description"]),
                             _blank_to_none(row["severite"]),
                             _blank_to_none(row["categorie"]),
                             _blank_to_none(row["reference_cve"]),
-                        ),
+                        )
                     )
-                    id_v, inserted = cur.fetchone()
-                    vuln_ids[code] = id_v
+                v_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO vulnerabilite (nom, description, severite, categorie, reference_cve)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT ON CONSTRAINT uq_vulnerabilite_nom DO UPDATE SET
+                        description = EXCLUDED.description,
+                        severite = EXCLUDED.severite,
+                        categorie = EXCLUDED.categorie,
+                        reference_cve = EXCLUDED.reference_cve
+                    RETURNING id_vuln, (xmax = 0) AS inserted;
+                    """,
+                    v_params,
+                )
+                for code, res in zip(v_codes, v_results):
+                    assert res is not None
+                    id_v, inserted = res
+                    vuln_ids[code] = int(id_v)
                     if inserted:
                         st_v.inserted += 1
                     else:
@@ -357,6 +427,8 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
 
                 # 3. Occurrences attendues
                 st_o = report.stats["occurrences_attendues.csv"]
+                o_codes: list[str] = []
+                o_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["occurrences_attendues.csv"], start=2):
                     st_o.total_csv += 1
                     code = _blank_to_none(row["code_occurrence"])
@@ -364,25 +436,56 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                         raise CsvImportError(f"occurrences_attendues.csv ligne {idx} : code_occurrence vide.")
                     id_s = _require_code(scenario_ids, _blank_to_none(row["code_scenario"]), "occurrences_attendues.csv", idx, "code_scenario")
                     id_v = _require_code(vuln_ids, _blank_to_none(row["code_vuln"]), "occurrences_attendues.csv", idx, "code_vuln")
-                    cur.execute(
-                        """
-                        INSERT INTO occurrence_attendue (emplacement_libelle, id_scenario, id_vuln)
-                        VALUES (%s, %s, %s)
-                        ON CONFLICT ON CONSTRAINT uq_occurrence_scenario_vuln_emp DO UPDATE SET
-                            emplacement_libelle = EXCLUDED.emplacement_libelle
-                        RETURNING id_occurrence, (xmax = 0) AS inserted;
-                        """,
-                        (_blank_to_none(row["emplacement_libelle"]), id_s, id_v),
-                    )
-                    id_o, inserted = cur.fetchone()
-                    occ_ids[code] = id_o
+                    o_codes.append(code)
+                    o_params.append((_blank_to_none(row["emplacement_libelle"]), id_s, id_v))
+                o_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO occurrence_attendue (emplacement_libelle, id_scenario, id_vuln)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT ON CONSTRAINT uq_occurrence_scenario_vuln_emp DO UPDATE SET
+                        emplacement_libelle = EXCLUDED.emplacement_libelle
+                    RETURNING id_occurrence, (xmax = 0) AS inserted;
+                    """,
+                    o_params,
+                )
+                for code, res in zip(o_codes, o_results):
+                    assert res is not None
+                    id_o, inserted = res
+                    occ_ids[code] = int(id_o)
                     if inserted:
                         st_o.inserted += 1
                     else:
                         st_o.skipped += 1
 
-                # 4. Exécutions (UPSERT idempotent sur (id_modele, id_scenario, date_heure_debut))
+                # 4. Exécutions (pré-chargement en 1 SELECT + UPSERT en lot sur (id_modele, id_scenario, date_heure_debut))
                 st_e = report.stats["executions.csv"]
+                existing_execs: dict[tuple[int, int, str], tuple[int, str | None, int]] = {}
+                involved_m_ids = sorted(set(modele_ids.values()))
+                involved_s_ids = sorted(set(scenario_ids.values()))
+                if involved_m_ids and involved_s_ids and parsed["executions.csv"]:
+                    cur.execute(
+                        """
+                        SELECT
+                            e.id_modele,
+                            e.id_scenario,
+                            e.date_heure_debut,
+                            e.id_execution,
+                            e.statut,
+                            COUNT(d.id_detection)::INTEGER AS det_count
+                        FROM execution e
+                        LEFT JOIN detection d ON d.id_execution = e.id_execution
+                        WHERE e.id_modele = ANY(%s) AND e.id_scenario = ANY(%s)
+                        GROUP BY e.id_modele, e.id_scenario, e.date_heure_debut, e.id_execution, e.statut;
+                        """,
+                        (involved_m_ids, involved_s_ids),
+                    )
+                    for r_ex in cur.fetchall():
+                        ex_key = (int(r_ex[0]), int(r_ex[1]), _norm_ts_key(r_ex[2]))
+                        existing_execs[ex_key] = (int(r_ex[3]), r_ex[4], int(r_ex[5]))
+
+                e_meta: list[tuple[str, tuple[int, int, str], str | None]] = []
+                e_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["executions.csv"], start=2):
                     st_e.total_csv += 1
                     code = _blank_to_none(row["code_execution"])
@@ -395,42 +498,13 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                     fin = _blank_to_none(row["date_heure_fin"])
                     statut = _blank_to_none(row["statut"])
 
-                    cur.execute(
-                        """
-                        SELECT e.id_execution, e.statut,
-                               (SELECT COUNT(*) FROM detection d WHERE d.id_execution = e.id_execution)
-                        FROM execution e
-                        WHERE e.id_modele = %s AND e.id_scenario = %s AND e.date_heure_debut = %s;
-                        """,
-                        (id_m, id_s, debut),
-                    )
-                    existing = cur.fetchone()
-
                     fallback_tarifs = modele_tarifs[code_m]  # type: ignore[index]
                     t_in_h = _to_float_or_none(row["tarif_input_hors_cache_historique"], "tarif_input_hors_cache_historique", "executions.csv", idx)
                     t_out_h = _to_float_or_none(row["tarif_output_historique"], "tarif_output_historique", "executions.csv", idx)
                     t_cache_h = _to_float_or_none(row["tarif_lecture_cache_historique"], "tarif_lecture_cache_historique", "executions.csv", idx)
 
-                    cur.execute(
-                        """
-                        INSERT INTO execution (
-                            date_heure_debut, date_heure_fin, statut,
-                            tokens_input_hors_cache, tokens_output, tokens_lecture_cache,
-                            tarif_input_hors_cache_historique, tarif_output_historique, tarif_lecture_cache_historique,
-                            id_modele, id_scenario
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT ON CONSTRAINT uq_execution_modele_scen_debut DO UPDATE SET
-                            date_heure_fin = EXCLUDED.date_heure_fin,
-                            statut = EXCLUDED.statut,
-                            tokens_input_hors_cache = EXCLUDED.tokens_input_hors_cache,
-                            tokens_output = EXCLUDED.tokens_output,
-                            tokens_lecture_cache = EXCLUDED.tokens_lecture_cache,
-                            tarif_input_hors_cache_historique = EXCLUDED.tarif_input_hors_cache_historique,
-                            tarif_output_historique = EXCLUDED.tarif_output_historique,
-                            tarif_lecture_cache_historique = EXCLUDED.tarif_lecture_cache_historique
-                        RETURNING id_execution;
-                        """,
+                    e_meta.append((code, (id_m, id_s, _norm_ts_key(debut)), statut))
+                    e_params.append(
                         (
                             debut,
                             fin,
@@ -443,14 +517,41 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                             fallback_tarifs[2] if t_cache_h is None else t_cache_h,
                             id_m,
                             id_s,
-                        ),
+                        )
                     )
-                    id_e = int(cur.fetchone()[0])
-                    exec_ids[code] = id_e
 
+                e_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO execution (
+                        date_heure_debut, date_heure_fin, statut,
+                        tokens_input_hors_cache, tokens_output, tokens_lecture_cache,
+                        tarif_input_hors_cache_historique, tarif_output_historique, tarif_lecture_cache_historique,
+                        id_modele, id_scenario
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT ON CONSTRAINT uq_execution_modele_scen_debut DO UPDATE SET
+                        date_heure_fin = EXCLUDED.date_heure_fin,
+                        statut = EXCLUDED.statut,
+                        tokens_input_hors_cache = EXCLUDED.tokens_input_hors_cache,
+                        tokens_output = EXCLUDED.tokens_output,
+                        tokens_lecture_cache = EXCLUDED.tokens_lecture_cache,
+                        tarif_input_hors_cache_historique = EXCLUDED.tarif_input_hors_cache_historique,
+                        tarif_output_historique = EXCLUDED.tarif_output_historique,
+                        tarif_lecture_cache_historique = EXCLUDED.tarif_lecture_cache_historique
+                    RETURNING id_execution;
+                    """,
+                    e_params,
+                )
+                for (code, ex_key, statut), res in zip(e_meta, e_results):
+                    assert res is not None
+                    id_e = int(res[0])
+                    exec_ids[code] = id_e
+                    existing = existing_execs.get(ex_key)
                     if existing is None:
                         st_e.inserted += 1
                         exec_insert_children.add(code)
+                        existing_execs[ex_key] = (id_e, statut, 0)
                     else:
                         _, old_statut, existing_det_count = existing
                         if int(existing_det_count) == 0:
@@ -459,9 +560,12 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                             st_e.updated += 1
                         else:
                             st_e.skipped += 1
+                        existing_execs[ex_key] = (id_e, statut, existing_det_count)
 
-                # 5. Détections (insérées uniquement pour les exécutions nouvelles ou sans détections)
+                # 5. Détections (insérées en lot uniquement pour les exécutions nouvelles ou sans détections)
                 st_d = report.stats["detections.csv"]
+                d_codes: list[str] = []
+                d_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["detections.csv"], start=2):
                     st_d.total_csv += 1
                     code = _blank_to_none(row["code_detection"])
@@ -475,28 +579,36 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
 
                     code_o = _blank_to_none(row["code_occurrence"])
                     id_o = _require_code(occ_ids, code_o, "detections.csv", idx, "code_occurrence") if code_o else None
-                    cur.execute(
-                        """
-                        INSERT INTO detection (
-                            emplacement_signale, severite_estimee, probleme_signale,
-                            id_execution, id_occurrence
-                        )
-                        VALUES (%s, %s, %s, %s, %s)
-                        RETURNING id_detection;
-                        """,
+                    d_codes.append(code)
+                    d_params.append(
                         (
                             _blank_to_none(row["emplacement_signale"]),
                             _blank_to_none(row["severite_estimee"]),
                             _blank_to_none(row["probleme_signale"]),
                             id_e,
                             id_o,
-                        ),
+                        )
                     )
-                    det_ids[code] = int(cur.fetchone()[0])
+                d_results = _executemany_fetchone(
+                    cur,
+                    """
+                    INSERT INTO detection (
+                        emplacement_signale, severite_estimee, probleme_signale,
+                        id_execution, id_occurrence
+                    )
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING id_detection;
+                    """,
+                    d_params,
+                )
+                for code, res in zip(d_codes, d_results):
+                    assert res is not None
+                    det_ids[code] = int(res[0])
                     st_d.inserted += 1
 
-                # 6. Preuves
+                # 6. Preuves (insertion directe en lot via executemany)
                 st_p = report.stats["preuves.csv"]
+                p_params: list[tuple[Any, ...]] = []
                 for idx, row in enumerate(parsed["preuves.csv"], start=2):
                     st_p.total_csv += 1
                     code_d = _blank_to_none(row["code_detection"])
@@ -506,13 +618,7 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                         # Si la détection appartenait à une exécution déjà importée, on ignore sans dupliquer
                         st_p.skipped += 1
                         continue
-                    cur.execute(
-                        """
-                        INSERT INTO preuve (
-                            outil, commande, resultat, horodatage, statut_validation, id_detection
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s);
-                        """,
+                    p_params.append(
                         (
                             _blank_to_none(row["outil"]),
                             _blank_to_none(row["commande"]),
@@ -520,23 +626,33 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
                             _blank_to_none(row["horodatage"]),
                             _blank_to_none(row["statut_validation"]) or "non_verifiee",
                             det_ids[code_d],
-                        ),
+                        )
                     )
-                    st_p.inserted += 1
+                if p_params:
+                    cur.executemany(
+                        """
+                        INSERT INTO preuve (
+                            outil, commande, resultat, horodatage, statut_validation, id_detection
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s);
+                        """,
+                        p_params,
+                    )
+                    st_p.inserted += len(p_params)
 
     clear_data_caches()
     return report
 
 
 def translate_db_error(exc: psycopg.Error) -> str:
-    """Formate une erreur SQL PostgreSQL en message lisible pour l'évaluateur."""
+    """Formate une erreur de base de données en message métier lisible pour l'évaluateur."""
     sqlstate = getattr(exc, "sqlstate", None)
     diag = getattr(exc, "diag", None)
     primary = diag.message_primary if diag and diag.message_primary else str(exc)
     if sqlstate == "23514":
-        return f"Contrainte métier / CHECK violée (SQLSTATE 23514) : {primary}"
+        return f"Règle de validation non respectée : {primary}"
     if sqlstate == "23505":
-        return f"Doublon détecté sur contrainte UNIQUE (SQLSTATE 23505) : {primary}"
+        return f"Cet enregistrement existe déjà : {primary}"
     if sqlstate == "23503":
-        return f"Référence étrangère invalide (SQLSTATE 23503) : {primary}"
-    return f"Erreur PostgreSQL ({sqlstate or 'N/A'}) : {primary}"
+        return f"Référence introuvable : {primary}"
+    return f"Erreur lors de l'enregistrement : {primary}"

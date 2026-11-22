@@ -56,16 +56,29 @@ WITH occ_stats AS (
     FROM occurrence_attendue
     GROUP BY id_scenario
 ),
+det_confirm AS (
+    SELECT
+        d.id_detection,
+        d.id_execution,
+        d.id_occurrence,
+        EXISTS (
+            SELECT 1
+            FROM preuve p
+            WHERE p.id_detection = d.id_detection
+              AND p.statut_validation = 'acceptee'
+        ) AS est_confirmee
+    FROM detection d
+),
 det_stats AS (
     SELECT
         id_execution,
-        COUNT(*)::INTEGER                                                           AS nb_detections_totales,
-        COUNT(*) FILTER (WHERE est_confirmee)::INTEGER                              AS nb_detections_confirmees,
-        COUNT(*) FILTER (WHERE qualification = 'VP' AND est_confirmee)::INTEGER     AS nb_vp_confirmees,
-        COUNT(*) FILTER (WHERE qualification = 'FP' AND est_confirmee)::INTEGER     AS nb_fp_confirmes,
-        COUNT(DISTINCT id_occurrence)::INTEGER                                      AS vp_distinct,
-        COUNT(*) FILTER (WHERE id_occurrence IS NULL)::INTEGER                      AS fp_count
-    FROM v_detection_details
+        COUNT(*)::INTEGER                                                            AS nb_detections_totales,
+        COUNT(*) FILTER (WHERE est_confirmee)::INTEGER                               AS nb_detections_confirmees,
+        COUNT(*) FILTER (WHERE id_occurrence IS NOT NULL AND est_confirmee)::INTEGER AS nb_vp_confirmees,
+        COUNT(*) FILTER (WHERE id_occurrence IS NULL AND est_confirmee)::INTEGER     AS nb_fp_confirmes,
+        COUNT(DISTINCT id_occurrence)::INTEGER                                       AS vp_distinct,
+        COUNT(*) FILTER (WHERE id_occurrence IS NULL)::INTEGER                       AS fp_count
+    FROM det_confirm
     GROUP BY id_execution
 ),
 exec_base AS (

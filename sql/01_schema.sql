@@ -113,14 +113,19 @@ CREATE TABLE IF NOT EXISTS preuve (
 
 -- ============================================================================
 -- Index sur les clés étrangères et colonnes de filtrage fréquentes
+-- Note : idx_occurrence_attendue_scenario et idx_execution_modele_scenario ont été
+-- retirés car déjà couverts en préfixe par les contraintes UNIQUE correspondantes.
 -- ============================================================================
 CREATE INDEX IF NOT EXISTS idx_benchmark_scenario_scenario    ON benchmark_scenario(id_scenario);
-CREATE INDEX IF NOT EXISTS idx_occurrence_attendue_scenario   ON occurrence_attendue(id_scenario);
 CREATE INDEX IF NOT EXISTS idx_occurrence_attendue_vuln       ON occurrence_attendue(id_vuln);
-CREATE INDEX IF NOT EXISTS idx_execution_modele_scenario      ON execution(id_modele, id_scenario);
 CREATE INDEX IF NOT EXISTS idx_execution_scenario             ON execution(id_scenario);
 CREATE INDEX IF NOT EXISTS idx_execution_statut               ON execution(statut);
 CREATE INDEX IF NOT EXISTS idx_detection_execution            ON detection(id_execution);
 CREATE INDEX IF NOT EXISTS idx_detection_occurrence           ON detection(id_occurrence);
 CREATE INDEX IF NOT EXISTS idx_preuve_detection               ON preuve(id_detection);
 CREATE INDEX IF NOT EXISTS idx_preuve_statut                  ON preuve(statut_validation);
+
+-- Index couvrants haute performance (Index-Only Scan pour v_kpi_execution, RG-08 & tris chronologiques)
+CREATE INDEX IF NOT EXISTS idx_preuve_detection_statut        ON preuve(id_detection, statut_validation);
+CREATE INDEX IF NOT EXISTS idx_detection_exec_occ             ON detection(id_execution, id_occurrence);
+CREATE INDEX IF NOT EXISTS idx_execution_debut_id_desc        ON execution(date_heure_debut DESC, id_execution DESC);

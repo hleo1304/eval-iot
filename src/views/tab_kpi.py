@@ -11,11 +11,11 @@ import pandas as pd
 import streamlit as st
 
 from src.queries import (
+    compute_summary_kpis_from_exec_df,
     fetch_benchmark_leaderboard,
     fetch_detection_rg08_breakdown,
     fetch_execution_kpis,
     fetch_scenario_matrix_kpis,
-    fetch_summary_kpis,
     fetch_tariff_history_series,
 )
 from src.ui.charts import (
@@ -39,7 +39,6 @@ from src.ui.logos import get_provider_logo_uri
 from src.ui.theme import (
     build_provider_color_map,
     get_provider_color,
-    render_chart_caption,
     render_focus_model_banner,
     render_kpi_card,
     render_section_title,
@@ -367,7 +366,7 @@ def _build_leaderboard_latex(lb_view: pd.DataFrame, benchmark_label: str = "Tous
         "Rappel",
         "Score F1",
         "Coût",
-        "Confirmées RG-08",
+        "Confirmées",
         "Latence",
     ]
     col_keys = [
@@ -481,7 +480,7 @@ def _build_executions_journal_latex(df_exec: pd.DataFrame) -> str:
         "FP",
         "FN",
         "Score F1",
-        "Confirmées / Contrôle FP (RG-08)",
+        "Confirmées / Contrôle FP",
         "Coût USD",
         "Latence",
     ]
@@ -553,7 +552,7 @@ def _build_executions_journal_latex(df_exec: pd.DataFrame) -> str:
         [
             "\\bottomrule",
             "\\end{tabular}",
-            "\\caption{Journal détaillé des exécutions et contrôle FP (RG-08)}",
+            "\\caption{Journal détaillé des exécutions et contrôle FP}",
             "\\label{tab:export_executions_journal}",
             "\\end{table}",
         ]
@@ -579,6 +578,158 @@ def _build_all_tables_latex(
     return "\n".join(parts) + "\n"
 
 
+_SUPPORTS_DEFERRED_DOWNLOAD = "callable" in (st.download_button.__doc__ or "").lower()
+
+
+def _on_toggle_focus_zoom() -> None:
+    """Bascule le mode Focus voisins en 1 seul rerun Streamlit (Opt. 6)."""
+    st.session_state["focus_zoom_neighbors"] = not bool(
+        st.session_state.get("focus_zoom_neighbors", False)
+    )
+
+
+def _on_reset_focus_banner() -> None:
+    """Réinitialise le Focus comparatif en 1 seul rerun Streamlit (Opt. 6)."""
+    st.session_state["focus_zoom_neighbors"] = False
+    st.session_state["_reset_focus_only"] = True
+
+
+@st.fragment
+def _render_pareto_chart_fragment(
+    df_bench_all: pd.DataFrame,
+    bench_eval: pd.DataFrame,
+    cost_col_check: str,
+    include_failed_cost: bool,
+    zoom_active: bool,
+    focus_set: set[int] | None,
+    provider_color_map: Mapping[str, str],
+) -> None:
+    """Isole le toggle Échelle logarithmique (Coût X) et le graphique Pareto : basculer l'axe X ne met à jour que ce graphe."""
+    log_x = st.toggle(
+        "Échelle logarithmique (Coût X)",
+        value=True,
+        key="kpi_pareto_log_x",
+    )
+
+    if zoom_active and focus_set:
+        if not bench_eval.empty:
+            p_cost = pd.to_numeric(bench_eval[cost_col_check], errors="coerce")
+            p_x = p_cost.clip(lower=0.05).map(math.log10) if log_x else p_cost
+            p_y = pd.to_numeric(bench_eval["f1_global"], errors="coerce") * 100.0
+            pareto_ids: set[int] | None = _select_chart_neighbors_2d(
+                bench_eval, focus_set, p_x, p_y
+            )
+        else:
+            pareto_ids = set(focus_set)
+    else:
+        pareto_ids = None
+
+    fig_pareto = build_pareto_f1_cost_chart(
+        _filter_df_by_model_ids(df_bench_all, pareto_ids),
+        include_failed_cost=include_failed_cost,
+        log_x=log_x,
+        focus_model_ids=focus_set,
+        provider_color_map=provider_color_map,
+    )
+    st.session_state["_kpi_latest_fig_pareto"] = fig_pareto
+    _render_selectable_model_chart(fig_pareto, "pareto_chart", PLOTLY_PARETO_CONFIG)
+
+
+@st.fragment
+def _render_exports_fragment(
+    export_figs_before_pareto: list[tuple[str, Any]],
+    export_figs_after_pareto: list[tuple[str, Any]],
+    has_pareto_context: bool,
+    filter_sig_base: tuple[Any, ...],
+    lb_view: pd.DataFrame,
+    matrix_table_df: pd.DataFrame,
+    df_exec: pd.DataFrame,
+    benchmark_label: str,
+) -> None:
+    """Isole la section Exports & Ressources (ZIP PNG batch Kaleido + LaTeX différé) dans un @st.fragment (Opt. 6)."""
+    with st.expander("Exports & Ressources (PNG & LaTeX)", expanded=False):
+        ex_c1, ex_c2 = st.columns(2)
+        with ex_c1:
+            current_log_x = bool(st.session_state.get("kpi_pareto_log_x", True))
+            latest_pareto = st.session_state.get("_kpi_latest_fig_pareto") if has_pareto_context else None
+            candidate_export_figs: list[tuple[str, Any]] = [
+                *export_figs_before_pareto,
+                ("fig_pareto_f1_cost.png", latest_pareto),
+                *export_figs_after_pareto,
+            ]
+            export_figs = [
+                (fname, fig)
+                for fname, fig in candidate_export_figs
+                if is_exportable_figure(fig)
+            ]
+
+            filter_sig = (
+                *filter_sig_base,
+                current_log_x,
+                tuple(fname for fname, _ in export_figs),
+            )
+            if st.session_state.get("_export_zip_sig") != filter_sig:
+                st.session_state.pop("_export_zip_bytes", None)
+                st.session_state.pop("_export_zip_names", None)
+                st.session_state["_export_zip_sig"] = filter_sig
+
+            if not export_figs:
+                st.info("Aucune figure exportable pour le périmètre sélectionné.")
+            else:
+                if st.button(
+                    ":material/folder_zip: Préparer l'archive ZIP (figures HD)",
+                    type="primary",
+                    width="stretch",
+                ):
+                    zip_errors: list[str] = []
+                    with st.spinner("Génération de l'archive ZIP des figures PNG HD en mémoire..."):
+                        zip_bytes, zip_names = build_figures_zip_bytes(export_figs, errors_out=zip_errors)
+                    if zip_bytes and zip_names:
+                        st.session_state["_export_zip_bytes"] = zip_bytes
+                        st.session_state["_export_zip_names"] = zip_names
+                    else:
+                        st.session_state.pop("_export_zip_bytes", None)
+                        st.session_state.pop("_export_zip_names", None)
+                        if zip_errors:
+                            st.error(
+                                "Échec du rendu PNG (Kaleido/Chromium requis) : "
+                                + zip_errors[0]
+                            )
+                        else:
+                            st.info("Aucune figure exportable pour le périmètre sélectionné.")
+
+                ready_zip_bytes = st.session_state.get("_export_zip_bytes")
+                ready_zip_names = st.session_state.get("_export_zip_names") or []
+                if ready_zip_bytes and ready_zip_names:
+                    st.download_button(
+                        f":material/download: Télécharger eval_iot_figures_hd.zip ({len(ready_zip_names)} figures)",
+                        data=ready_zip_bytes,
+                        file_name="eval_iot_figures_hd.zip",
+                        mime="application/zip",
+                        on_click="ignore",
+                        width="stretch",
+                    )
+
+        with ex_c2:
+            def _build_latex_bytes() -> bytes:
+                return _build_all_tables_latex(
+                    lb_view=lb_view,
+                    matrix_table_df=matrix_table_df,
+                    df_exec=df_exec,
+                    benchmark_label=benchmark_label,
+                ).encode("utf-8")
+
+            latex_data: Any = _build_latex_bytes if _SUPPORTS_DEFERRED_DOWNLOAD else _build_latex_bytes()
+            st.download_button(
+                ":material/description: Télécharger eval_iot_tableaux.tex",
+                data=latex_data,
+                file_name="eval_iot_tableaux.tex",
+                mime="text/plain",
+                on_click="ignore",
+                width="stretch",
+            )
+
+
 def render_tab_kpi(filters: dict[str, Any]) -> None:
     """Affiche le Dashboard analytique complet avec mode Focus comparatif étendu aux tableaux et graphiques."""
     id_benchmark = filters["id_benchmark"]
@@ -602,13 +753,6 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         id_scenarios=id_scenarios,
         include_zero_exec=include_zero_exec,
     )
-    summary = fetch_summary_kpis(
-        id_benchmark=id_benchmark,
-        id_modeles=focus_tuple,
-        mode_utilisation=mode_utilisation,
-        difficultes=difficultes,
-        id_scenarios=id_scenarios,
-    )
     df_exec = fetch_execution_kpis(
         id_benchmark=id_benchmark,
         id_modeles=focus_tuple,
@@ -616,11 +760,13 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         difficultes=difficultes,
         id_scenarios=id_scenarios,
     )
+    # Opt. 6 : agrégation synthétique calculée en mémoire depuis df_exec (évite 1 requête SQL redondante)
+    summary = compute_summary_kpis_from_exec_df(df_exec)
 
     if df_bench_all.empty or df_bench_all["nb_executions_terminees"].fillna(0).sum() == 0:
         st.info(
             "Aucune exécution terminée pour ce périmètre de filtrage. "
-            "Ajustez les filtres latéraux ou importez les fichiers CSV dans l'onglet Import CSV."
+            "Ajustez les filtres latéraux ou importez des données dans l'onglet Ajout de données."
         )
         if df_bench_all.empty:
             return
@@ -675,24 +821,25 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         with fb_col1:
             render_focus_model_banner(focus_cards, color_map=provider_color_map)
         with fb_col2:
-            if st.button(
+            st.button(
                 zoom_btn_label,
                 key="toggle_focus_zoom_btn",
                 type="primary" if zoom_active else "secondary",
                 width="stretch",
+                on_click=_on_toggle_focus_zoom,
                 help=(
                     "Affiche pour chaque graphique uniquement les 6 modèles les plus proches du modèle ciblé "
                     "selon l'indicateur propre à ce graphique (Score F1, latence, coût, distance 2D sur les nuages de points, "
-                    "volume RG-08 ou tarif). Les tableaux (Leaderboard et Matrice) restent complets."
+                    "volume de détections ou tarif). Les tableaux (Leaderboard et Matrice) restent complets."
                 ),
-            ):
-                st.session_state["focus_zoom_neighbors"] = not zoom_active
-                st.rerun()
+            )
         with fb_col3:
-            if st.button("× Réinitialiser le focus", key="reset_focus_banner_btn", width="stretch"):
-                st.session_state["focus_zoom_neighbors"] = False
-                st.session_state["_reset_focus_only"] = True
-                st.rerun()
+            st.button(
+                "× Réinitialiser le focus",
+                key="reset_focus_banner_btn",
+                width="stretch",
+                on_click=_on_reset_focus_banner,
+            )
 
         if len(focus_cards) == 1:
             rank_badge_str = f"Rang {focus_cards[0]['rank']} · {focus_cards[0]['label']}"
@@ -766,7 +913,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         )
     with c5:
         render_kpi_card(
-            "Confirmées (RG-08)",
+            "Confirmées",
             taux_conf_str,
             subtitle="Preuves acceptées (hors F1)",
             badge=f"{total_conf}/{total_det} détections",
@@ -900,7 +1047,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         },
     )
 
-    fig_pareto = fig_prf1 = fig_heatmap = fig_latency = fig_rg08 = fig_costs = fig_tariffs = None
+    fig_prf1 = fig_heatmap = fig_latency = fig_rg08 = fig_costs = fig_tariffs = None
     df_matrix_all = fetch_scenario_matrix_kpis(
         id_benchmark=id_benchmark,
         id_modeles=None,
@@ -915,7 +1062,9 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     )
     show_cost_breakdown = False
     show_tariff_history = False
-    log_x = True
+
+    if focus_has_zero_exec:
+        st.session_state.pop("_kpi_latest_fig_pareto", None)
 
     if not focus_has_zero_exec:
         # 4. Analyses détaillées : Frontière de Pareto, Précision/Rappel/F1, Heatmap Scénarios & Latence
@@ -927,11 +1076,12 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             difficultes=difficultes,
             id_scenarios=id_scenarios,
         )
-        df_tariffs_all = fetch_tariff_history_series(id_modeles=None)
-
-        opt_col1, _ = st.columns([1, 3])
-        with opt_col1:
-            log_x = st.toggle("Échelle logarithmique (Coût X)", value=True)
+        # Opt. 6 : ne pas requêter l'historique tarifaire API lorsque le filtre est sur 'local'
+        df_tariffs_all = (
+            fetch_tariff_history_series(id_modeles=None)
+            if mode_utilisation != "local"
+            else pd.DataFrame()
+        )
 
         bench_eval = (
             df_bench_all[df_bench_all["nb_executions_terminees"].fillna(0) > 0].copy()
@@ -939,18 +1089,13 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             else df_bench_all
         )
         if zoom_active and focus_set:
-            # Pareto 2D : distance euclidienne normalisée sur (log10(cost) ou cost, F1 %)
             if not bench_eval.empty:
-                p_cost = pd.to_numeric(bench_eval[cost_col_check], errors="coerce")
-                p_x = p_cost.clip(lower=0.05).map(math.log10) if log_x else p_cost
-                p_y = pd.to_numeric(bench_eval["f1_global"], errors="coerce") * 100.0
-                pareto_ids = _select_chart_neighbors_2d(bench_eval, focus_set, p_x, p_y)
                 lat_2d_x = pd.to_numeric(bench_eval["duree_moyenne_secondes"], errors="coerce") / 60.0
                 lat_2d_y = pd.to_numeric(bench_eval["f1_global"], errors="coerce") * 100.0
                 latency_2d_ids = _select_chart_neighbors_2d(bench_eval, focus_set, lat_2d_x, lat_2d_y)
                 prf1_ids = _select_chart_neighbors_1d(bench_eval, focus_set, "f1_global", ascending=False)
             else:
-                pareto_ids = latency_2d_ids = prf1_ids = set(focus_set)
+                latency_2d_ids = prf1_ids = set(focus_set)
 
             # Heatmap : voisins selon le score F1 moyen sur les scénarios actifs
             if not df_matrix_all.empty:
@@ -981,20 +1126,13 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             else:
                 costs_ids = tariffs_ids = set(focus_set)
         else:
-            pareto_ids = prf1_ids = heatmap_ids = latency_2d_ids = rg08_ids = costs_ids = tariffs_ids = None
+            prf1_ids = heatmap_ids = latency_2d_ids = rg08_ids = costs_ids = tariffs_ids = None
 
         df_matrix_chart = _filter_df_by_model_ids(df_matrix_all, heatmap_ids)
         df_rg08_chart = _filter_df_by_model_ids(df_rg08_all, rg08_ids)
         df_costs_chart = _filter_df_by_model_ids(df_tariffs_all, costs_ids)
         df_tariffs_chart = _filter_df_by_model_ids(df_tariffs_all, tariffs_ids)
 
-        fig_pareto = build_pareto_f1_cost_chart(
-            _filter_df_by_model_ids(df_bench_all, pareto_ids),
-            include_failed_cost=include_failed_cost,
-            log_x=log_x,
-            focus_model_ids=focus_set,
-            provider_color_map=provider_color_map,
-        )
         fig_prf1 = build_prf1_grouped_chart(
             _filter_df_by_model_ids(df_bench_all, prf1_ids),
             focus_model_ids=focus_set,
@@ -1006,28 +1144,42 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             provider_color_map=provider_color_map,
         )
         fig_rg08 = build_rg08_proofs_chart(df_rg08_chart, focus_model_ids=focus_set)
-        fig_costs = build_cost_breakdown_chart(df_costs_chart, focus_model_ids=focus_set)
-        fig_tariffs = build_tariff_history_chart(
-            df_tariffs_chart,
-            focus_model_ids=focus_set,
-            provider_color_map=provider_color_map,
+        fig_costs = build_cost_breakdown_chart(df_costs_chart, focus_model_ids=focus_set) if mode_utilisation != "local" else None
+        fig_tariffs = (
+            build_tariff_history_chart(
+                df_tariffs_chart,
+                focus_model_ids=focus_set,
+                provider_color_map=provider_color_map,
+            )
+            if mode_utilisation != "local"
+            else None
         )
 
         r1_c1, r1_c2 = st.columns(2)
         with r1_c1:
-            _render_selectable_model_chart(fig_pareto, "pareto_chart", PLOTLY_PARETO_CONFIG)
+            _render_pareto_chart_fragment(
+                df_bench_all=df_bench_all,
+                bench_eval=bench_eval,
+                cost_col_check=cost_col_check,
+                include_failed_cost=include_failed_cost,
+                zoom_active=zoom_active,
+                focus_set=focus_set,
+                provider_color_map=provider_color_map,
+            )
         with r1_c2:
+            # Aligne verticalement le sommet du graphique P/R/F1 avec celui du graphique Pareto (hauteur du toggle)
+            st.markdown('<div style="height:2.4rem;"></div>', unsafe_allow_html=True)
             _render_selectable_model_chart(fig_prf1, "prf1_chart", PLOTLY_CONFIG)
 
         n_scen_mat = int(df_matrix_chart["id_scenario"].nunique()) if not df_matrix_chart.empty else 0
         n_mod_mat = int(df_matrix_chart["id_modele"].nunique()) if not df_matrix_chart.empty else 0
         if n_scen_mat > 6 or n_mod_mat > 9:
-            st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
+            st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG, key="heatmap_chart")
             _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
         else:
             r2_c1, r2_c2 = st.columns(2)
             with r2_c1:
-                st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG)
+                st.plotly_chart(fig_heatmap, width="stretch", theme=None, config=PLOTLY_CONFIG, key="heatmap_chart")
             with r2_c2:
                 _render_selectable_model_chart(fig_latency, "latency_chart", PLOTLY_CONFIG)
 
@@ -1047,41 +1199,32 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
                 column_config={"Logo": st.column_config.ImageColumn("", width="small")},
             )
 
-        # 5. Graphiques du bas (RG-08 Preuves & RG-05 Coûts/Tarifs) avec masquage intelligent en mode Focus / local
+        # 5. Fiabilité des détections & Coûts API (masquage automatique des coûts en mode local)
         show_cost_breakdown = _has_focused_cost_data(df_costs_chart, focus_set, mode_utilisation=mode_utilisation)
         show_tariff_history = _has_focused_tariff_history(df_tariffs_chart, focus_set, mode_utilisation=mode_utilisation)
 
-        render_section_title("Audit des Preuves (RG-08) & Gouvernance Budgétaire (RG-05)", icon="check_circle")
+        render_section_title(
+            "Fiabilité des détections & Coûts API",
+            icon="check_circle",
+            help_text=(
+                "Les preuves validées mesurent la fiabilité opérationnelle sans modifier le score F1. "
+                "Chaque exécution conserve le tarif en vigueur à sa date."
+            ),
+        )
         if show_cost_breakdown:
             r3_c1, r3_c2 = st.columns(2)
             with r3_c1:
                 _render_selectable_model_chart(fig_rg08, "rg08_chart", PLOTLY_CONFIG)
-                render_chart_caption(
-                    "Utilité métier (RG-08) : mesure la fiabilité opérationnelle des alertes en séparant les Vrais Positifs "
-                    "appuyés par une preuve technique acceptée des Faux Positifs à auditer en priorité (sans modifier le score F1)."
-                )
             with r3_c2:
                 _render_selectable_model_chart(fig_costs, "costs_chart", PLOTLY_CONFIG)
-                render_chart_caption(
-                    "Utilité métier (RG-05) : identifie le poids budgétaire respectif des tokens d'entrée, de génération, "
-                    "du cache de contexte et du surcoût induit par les exécutions échouées."
-                )
         else:
             _render_selectable_model_chart(fig_rg08, "rg08_chart", PLOTLY_CONFIG)
-            render_chart_caption(
-                "Utilité métier (RG-08) : mesure la fiabilité opérationnelle des alertes en séparant les Vrais Positifs "
-                "appuyés par une preuve technique acceptée des Faux Positifs à auditer en priorité (sans modifier le score F1)."
-            )
 
         if show_tariff_history:
-            st.plotly_chart(fig_tariffs, width="stretch", theme=None, config=PLOTLY_CONFIG)
-            render_chart_caption(
-                "Utilité métier (RG-05 : Historisation) : démontre que chaque exécution conserve le tarif unitaire en vigueur "
-                "à la date du test (ex. baisse tarifaire sur GPT 4o ou hausse sur Gemini 2.5-flash), préservant l'intégrité comptable historique."
-            )
+            st.plotly_chart(fig_tariffs, width="stretch", theme=None, config=PLOTLY_CONFIG, key="tariffs_chart")
 
-    # 6. Détail ligne par ligne des exécutions en lecture seule (st.dataframe)
-    render_section_title("Journal détaillé des exécutions", icon="database")
+    # 6. Historique des exécutions en lecture seule (st.dataframe)
+    render_section_title("Historique des exécutions", icon="database")
     if df_exec.empty:
         st.info("Aucune exécution enregistrée pour les critères de filtrage actuels.")
     else:
@@ -1141,97 +1284,38 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         )
 
     st.caption(
-        "Note RG-06 : Les exécutions au statut `echouee` ou `en_cours` conservent leurs métriques de score à `-` (NULL) "
-        "et sont exclues du calcul F1 des benchmarks ; dans la colonne Rappel, `N/A` correspond aux scénarios hardened "
-        "sans vulnérabilité attendue (`0` faille attendue)."
+        "Exécutions échouées ou en cours exclues des moyennes globales ; "
+        "« N/A » indique un scénario sécurisé sans faille attendue."
     )
 
-    # 7. Boutons d'export discrets tout en bas de la page (ZIP PNG HD en mémoire + 3 tableaux LaTeX)
-    with st.expander("Exports & Ressources (PNG & LaTeX)", expanded=False):
-        ex_c1, ex_c2 = st.columns(2)
-        with ex_c1:
-            candidate_export_figs: list[tuple[str, Any]] = [
-                ("fig_top_f1.png", fig_top_f1),
-                ("fig_top_latency.png", fig_top_lat),
-                ("fig_top_cost.png", fig_top_cost),
-                ("fig_pareto_f1_cost.png", fig_pareto),
-                ("fig_prf1_grouped.png", fig_prf1),
-                ("fig_heatmap_scenarios.png", fig_heatmap),
-                ("fig_f1_latency.png", fig_latency),
-                ("fig_proofs_rg08.png", fig_rg08),
-                ("fig_cost_breakdown.png", fig_costs if (mode_utilisation != "local" and show_cost_breakdown) else None),
-                ("fig_tariff_history.png", fig_tariffs if (mode_utilisation != "local" and show_tariff_history) else None),
-            ]
-            export_figs = [
-                (fname, fig)
-                for fname, fig in candidate_export_figs
-                if is_exportable_figure(fig)
-            ]
-
-            filter_sig = (
-                id_benchmark,
-                tuple(sorted(focus_set)) if focus_set else (),
-                bool(zoom_active),
-                mode_utilisation,
-                tuple(difficultes) if difficultes else (),
-                tuple(id_scenarios) if id_scenarios else (),
-                include_zero_exec,
-                include_failed_cost,
-                bool(log_x),
-                tuple(fname for fname, _ in export_figs),
-            )
-            if st.session_state.get("_export_zip_sig") != filter_sig:
-                st.session_state.pop("_export_zip_bytes", None)
-                st.session_state.pop("_export_zip_names", None)
-                st.session_state["_export_zip_sig"] = filter_sig
-
-            if not export_figs:
-                st.info("Aucune figure exportable pour le périmètre sélectionné.")
-            else:
-                if st.button(
-                    ":material/folder_zip: Préparer l'archive ZIP (figures HD)",
-                    type="primary",
-                    width="stretch",
-                ):
-                    zip_errors: list[str] = []
-                    with st.spinner("Génération de l'archive ZIP des figures PNG HD en mémoire..."):
-                        zip_bytes, zip_names = build_figures_zip_bytes(export_figs, errors_out=zip_errors)
-                    if zip_bytes and zip_names:
-                        st.session_state["_export_zip_bytes"] = zip_bytes
-                        st.session_state["_export_zip_names"] = zip_names
-                    else:
-                        st.session_state.pop("_export_zip_bytes", None)
-                        st.session_state.pop("_export_zip_names", None)
-                        if zip_errors:
-                            st.error(
-                                "Échec du rendu PNG (Kaleido/Chromium requis) : "
-                                + zip_errors[0]
-                            )
-                        else:
-                            st.info("Aucune figure exportable pour le périmètre sélectionné.")
-
-                ready_zip_bytes = st.session_state.get("_export_zip_bytes")
-                ready_zip_names = st.session_state.get("_export_zip_names") or []
-                if ready_zip_bytes and ready_zip_names:
-                    st.download_button(
-                        f":material/download: Télécharger eval_iot_figures_hd.zip ({len(ready_zip_names)} figures)",
-                        data=ready_zip_bytes,
-                        file_name="eval_iot_figures_hd.zip",
-                        mime="application/zip",
-                        width="stretch",
-                    )
-
-        with ex_c2:
-            latex_str = _build_all_tables_latex(
-                lb_view=lb_view,
-                matrix_table_df=matrix_table_df,
-                df_exec=df_exec,
-                benchmark_label=benchmark_label,
-            )
-            st.download_button(
-                ":material/description: Télécharger eval_iot_tableaux.tex",
-                data=latex_str.encode("utf-8"),
-                file_name="eval_iot_tableaux.tex",
-                mime="text/plain",
-                width="stretch",
-            )
+    # 7. Boutons d'export discrets tout en bas de la page (isolés en @st.fragment, Opt. 6)
+    _render_exports_fragment(
+        export_figs_before_pareto=[
+            ("fig_top_f1.png", fig_top_f1),
+            ("fig_top_latency.png", fig_top_lat),
+            ("fig_top_cost.png", fig_top_cost),
+        ],
+        export_figs_after_pareto=[
+            ("fig_prf1_grouped.png", fig_prf1),
+            ("fig_heatmap_scenarios.png", fig_heatmap),
+            ("fig_f1_latency.png", fig_latency),
+            ("fig_proofs_rg08.png", fig_rg08),
+            ("fig_cost_breakdown.png", fig_costs if (mode_utilisation != "local" and show_cost_breakdown) else None),
+            ("fig_tariff_history.png", fig_tariffs if (mode_utilisation != "local" and show_tariff_history) else None),
+        ],
+        has_pareto_context=not focus_has_zero_exec,
+        filter_sig_base=(
+            id_benchmark,
+            tuple(sorted(focus_set)) if focus_set else (),
+            bool(zoom_active),
+            mode_utilisation,
+            tuple(difficultes) if difficultes else (),
+            tuple(id_scenarios) if id_scenarios else (),
+            include_zero_exec,
+            include_failed_cost,
+        ),
+        lb_view=lb_view,
+        matrix_table_df=matrix_table_df,
+        df_exec=df_exec,
+        benchmark_label=benchmark_label,
+    )

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import html
-from typing import Iterable, Mapping
+import json
+import time
+from typing import Any, Iterable, Mapping
 import zlib
 import streamlit as st
 
@@ -276,6 +278,68 @@ def inject_aa_theme() -> None:
             flex-shrink: 0;
         }}
 
+        /* Bouton pilule cliquable de reconnexion BDD dans la sidebar (même design que .aa-sync-badge) */
+        .st-key-sidebar_reconnect_db_btn button,
+        .st-key-sidebar_reconnect_db_btn_err button {{
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+            gap: 0.45rem !important;
+            width: 100% !important;
+            min-height: 0 !important;
+            padding: 0.48rem 0.72rem !important;
+            margin: 0.15rem 0 0.55rem 0 !important;
+            background-color: #FFFFFF !important;
+            border: 1px solid #E5E7EB !important;
+            border-radius: 9999px !important;
+            font-size: 0.76rem !important;
+            font-weight: 600 !important;
+            color: #18181B !important;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04) !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease !important;
+            cursor: pointer !important;
+        }}
+        .st-key-sidebar_reconnect_db_btn button p,
+        .st-key-sidebar_reconnect_db_btn_err button p {{
+            font-size: 0.76rem !important;
+            font-weight: 600 !important;
+            color: #18181B !important;
+            margin: 0 !important;
+            line-height: 1.25 !important;
+            text-align: left !important;
+        }}
+        .st-key-sidebar_reconnect_db_btn button::before {{
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background-color: #22A055;
+            box-shadow: 0 0 0 3px rgba(34, 160, 85, 0.16);
+            flex-shrink: 0;
+        }}
+        .st-key-sidebar_reconnect_db_btn button:hover {{
+            border-color: #22A055 !important;
+            background-color: #F0FDF4 !important;
+            box-shadow: 0 2px 6px rgba(34, 160, 85, 0.14) !important;
+        }}
+        .st-key-sidebar_reconnect_db_btn_err button {{
+            border-color: #FECACA !important;
+            background-color: #FEF2F2 !important;
+        }}
+        .st-key-sidebar_reconnect_db_btn_err button::before {{
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background-color: #DC2626;
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+            flex-shrink: 0;
+        }}
+        .st-key-sidebar_reconnect_db_btn_err button:hover {{
+            border-color: #DC2626 !important;
+            background-color: #FEE2E2 !important;
+        }}
+
         /* Métriques dans la sidebar */
         section[data-testid="stSidebar"] [data-testid="stMetric"] {{
             background-color: #FFFFFF;
@@ -500,6 +564,59 @@ def inject_aa_theme() -> None:
             font-weight: 600 !important;
         }}
 
+        /* Barre de navigation principale pilules (st.segmented_control, charte Artificial Analysis) */
+        [data-testid="stButtonGroup"] {{
+            margin-bottom: 1.05rem !important;
+        }}
+        [data-testid="stButtonGroup"] [data-baseweb="button-group"] {{
+            display: inline-flex !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            gap: 6px !important;
+            background-color: #F4F4F5 !important;
+            padding: 4px !important;
+            border-radius: 9999px !important;
+            border: 1px solid #E5E7EB !important;
+            width: fit-content !important;
+        }}
+        [data-testid="stButtonGroup"] button[kind="segmented_control"],
+        [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+            border-radius: 9999px !important;
+            border: none !important;
+            padding: 8px 18px !important;
+            min-height: 38px !important;
+            box-shadow: none !important;
+            white-space: nowrap !important;
+            transition: background-color 0.15s ease, color 0.15s ease !important;
+        }}
+        [data-testid="stButtonGroup"] button[kind="segmented_control"] {{
+            background-color: transparent !important;
+            color: #52525B !important;
+            font-weight: 500 !important;
+        }}
+        [data-testid="stButtonGroup"] button[kind="segmented_control"]:hover {{
+            background-color: rgba(0, 0, 0, 0.05) !important;
+            color: #18181B !important;
+        }}
+        [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {{
+            background-color: #18181B !important;
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }}
+        [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] p,
+        [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] span,
+        [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] div {{
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }}
+        [data-testid="stButtonGroup"] button[kind="segmented_control"] p,
+        [data-testid="stButtonGroup"] button[kind="segmented_control"] span,
+        [data-testid="stButtonGroup"] button[kind="segmented_control"] div {{
+            color: inherit !important;
+            font-weight: inherit !important;
+            margin: 0 !important;
+        }}
+
         /* Filtres radio horizontaux dans la sidebar (sans fond ovale gris parasite) */
         section[data-testid="stSidebar"] [role="radiogroup"] {{
             background: transparent !important;
@@ -711,6 +828,61 @@ def inject_aa_theme() -> None:
             align-items: center;
             gap: 0.5rem;
         }}
+        .aa-help-tip {{
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            border-radius: 9999px;
+            border: 1px solid #D4D4D8;
+            color: #71717A;
+            font-size: 0.68rem;
+            font-weight: 700;
+            line-height: 1;
+            cursor: help;
+            flex-shrink: 0;
+            transition: border-color 0.15s ease, color 0.15s ease;
+        }}
+        .aa-help-tip:hover {{
+            border-color: #18181B;
+            color: #18181B;
+        }}
+        .aa-help-tip .aa-help-bubble {{
+            visibility: hidden;
+            opacity: 0;
+            pointer-events: none;
+            position: absolute;
+            left: 50%;
+            bottom: calc(100% + 8px);
+            transform: translateX(-50%);
+            width: max-content;
+            max-width: 320px;
+            padding: 0.45rem 0.65rem;
+            border-radius: 8px;
+            background-color: #18181B;
+            color: #FFFFFF;
+            font-size: 0.75rem;
+            font-weight: 400;
+            line-height: 1.38;
+            letter-spacing: 0;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+            z-index: 9999;
+            transition: opacity 0.12s ease;
+        }}
+        .aa-help-tip:hover .aa-help-bubble,
+        .aa-help-tip:focus .aa-help-bubble {{
+            visibility: visible;
+            opacity: 1;
+        }}
+        div[data-testid="stElementContainer"]:has(iframe[height="0"]) {{
+            height: 0 !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+        }}
         .aa-section-dot {{
             width: 8px;
             height: 8px;
@@ -792,11 +964,70 @@ def render_kpi_card(
     )
 
 
-def render_section_title(title: str, icon: str = "bar_chart") -> None:
-    """Affiche un intertitre de section avec icône vectorielle monochrome Lucide."""
-    svg_html = get_lucide_svg(icon, size=17, color="#18181B")
+def render_scroll_anchor(anchor_id: str) -> None:
+    """Place une ancre HTML invisible (avec marge haute) pour le scroll automatique fluide."""
+    safe_id = html.escape(anchor_id, quote=True)
     st.markdown(
-        f'<div class="aa-section-title">{svg_html}<span>{html.escape(title)}</span></div>',
+        f'<div id="{safe_id}" style="scroll-margin-top: 4rem; height: 0; margin: 0; padding: 0;"></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def trigger_scroll_to_anchor(anchor_id: str, nonce: Any = None) -> None:
+    """Déclenche un défilement fluide (scrollIntoView) vers une ancre HTML via components.html."""
+    import streamlit.components.v1 as components
+
+    safe_id = json.dumps(str(anchor_id))
+    safe_nonce = json.dumps(str(nonce if nonce is not None else time.time_ns()))
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const anchorId = {safe_id};
+            const scrollNonce = {safe_nonce};
+            void scrollNonce;
+            function scrollToTarget() {{
+                try {{
+                    const doc = (window.parent && window.parent.document) ? window.parent.document : document;
+                    const target = doc.getElementById(anchorId);
+                    if (target && typeof target.scrollIntoView === "function") {{
+                        target.scrollIntoView({{ behavior: "smooth", block: "start" }});
+                        return true;
+                    }}
+                }} catch (err) {{}}
+                return false;
+            }}
+            window.requestAnimationFrame(function() {{
+                window.setTimeout(function() {{
+                    if (!scrollToTarget()) {{
+                        window.setTimeout(scrollToTarget, 120);
+                    }}
+                }}, 50);
+            }});
+        }})();
+        </script>
+        """,
+        height=0,
+        scrolling=False,
+    )
+
+
+def render_section_title(
+    title: str,
+    icon: str = "bar_chart",
+    help_text: str | None = None,
+) -> None:
+    """Affiche un intertitre de section avec icône vectorielle monochrome Lucide et info-bulle optionnelle."""
+    svg_html = get_lucide_svg(icon, size=17, color="#18181B")
+    tip_html = ""
+    if help_text:
+        safe_tip = html.escape(help_text)
+        tip_html = (
+            f'<span class="aa-help-tip" tabindex="0" aria-label="{safe_tip}">?'
+            f'<span class="aa-help-bubble">{safe_tip}</span></span>'
+        )
+    st.markdown(
+        f'<div class="aa-section-title">{svg_html}<span>{html.escape(title)}</span>{tip_html}</div>',
         unsafe_allow_html=True,
     )
 

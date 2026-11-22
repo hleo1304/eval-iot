@@ -1,5 +1,6 @@
 [server]
 headless = true
+maxUploadSize = 15
 
 [client]
 toolbarMode = "minimal"

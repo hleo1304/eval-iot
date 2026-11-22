@@ -7,6 +7,11 @@
 .env.*
 .streamlit/secrets.toml
 GUIDE_GROUPE.txt
+AUDIT_ARCHITECTURE_IMPORT.md
+PLAN_CONSTRUCTION_IMPORT.md
+audit_performance.md
+donnees_csv_audit_test/
+tests/
 
 # Environnements virtuels Python
 .venv/

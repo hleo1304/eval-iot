@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 from pathlib import Path
+import tempfile
 from typing import Any, Iterable, Mapping
 import zipfile
 
@@ -1058,7 +1059,7 @@ def build_rg08_proofs_chart(
     """Graphe 5 : Audit RG-08 : Palette éditoriale douce (vert sauge, bleu-gris, corail doux, ardoise clair)."""
     fig = go.Figure()
     if df_rg08.empty:
-        apply_aa_layout(fig, "Qualification VP/FP et Confirmation par les preuves (RG-08)", height=490, show_legend=False)
+        apply_aa_layout(fig, "Détections par modèle et statut de preuve", height=490, show_legend=False)
         return _add_empty_annotation(fig)
 
     x_labels = df_rg08["modele_label"].astype(str).tolist()
@@ -1088,10 +1089,10 @@ def build_rg08_proofs_chart(
 
     apply_aa_layout(
         fig,
-        title="Qualification VP/FP et Confirmation par les preuves (RG-08)",
-        subtitle="Détections confirmées par preuve vs alertes non confirmées",
+        title="Détections par modèle et statut de preuve",
+        subtitle="Vrais positifs confirmés vs faux positifs à auditer",
         height=490,
-        yaxis_title="Nombre brut de détections",
+        yaxis_title="Détections",
         lock_axes=True,
     )
     fig.update_layout(barmode="stack", hovermode="closest")
@@ -1107,7 +1108,7 @@ def build_cost_breakdown_chart(
     """Graphe 6A : Structure des coûts API (RG-05) : Palette douce (ardoise, indigo doux, bleu ciel, rose corail)."""
     fig = go.Figure()
     if df_tariffs.empty:
-        apply_aa_layout(fig, "Structure des coûts API par type de tokens & échecs (RG-05)", height=490, show_legend=False)
+        apply_aa_layout(fig, "Coût cumulé par modèle et type de tokens", height=490, show_legend=False)
         return _add_empty_annotation(fig)
 
     work = df_tariffs.copy()
@@ -1129,7 +1130,7 @@ def build_cost_breakdown_chart(
     )
     merged = by_model.merge(fail_by_model, on=["id_modele", "modele_label"], how="outer").fillna(0.0)
     if merged.empty:
-        apply_aa_layout(fig, "Structure des coûts API par type de tokens & échecs (RG-05)", height=490, show_legend=False)
+        apply_aa_layout(fig, "Coût cumulé par modèle et type de tokens", height=490, show_legend=False)
         return _add_empty_annotation(fig)
 
     merged["budget_total"] = merged["cout_total_usd"] + merged["cout_echouees_usd"]
@@ -1161,8 +1162,8 @@ def build_cost_breakdown_chart(
 
     apply_aa_layout(
         fig,
-        title="Structure des coûts API par type de tokens & échecs (RG-05)",
-        subtitle="Ventilation du budget par type de tokens et échecs",
+        title="Coût cumulé par modèle et type de tokens",
+        subtitle="Entrée, génération, cache et exécutions échouées",
         height=490,
         yaxis_title="Coût cumulé (USD)",
         lock_axes=True,
@@ -1182,12 +1183,12 @@ def build_tariff_history_chart(
     """Graphe 6B : Évolution historique des tarifs appliqués avec couleurs par éditeur."""
     fig = go.Figure()
     if df_tariffs.empty:
-        apply_aa_layout(fig, "Historisation des tarifs Input/1M tokens au fil des exécutions (RG-05)", height=490, show_legend=False)
+        apply_aa_layout(fig, "Tarifs API au fil des exécutions", height=490, show_legend=False)
         return _add_empty_annotation(fig)
 
     api_only = df_tariffs[df_tariffs["mode_utilisation"] == "API"].copy()
     if api_only.empty:
-        apply_aa_layout(fig, "Historisation des tarifs Input/1M tokens au fil des exécutions (RG-05)", height=490, show_legend=False)
+        apply_aa_layout(fig, "Tarifs API au fil des exécutions", height=490, show_legend=False)
         return _add_empty_annotation(fig)
 
     seen_providers: dict[str, int] = {}
@@ -1246,8 +1247,8 @@ def build_tariff_history_chart(
 
     apply_aa_layout(
         fig,
-        title="Historisation des tarifs Input/1M tokens au fil des exécutions (RG-05)",
-        subtitle="Évolution des grilles tarifaires figées par exécution",
+        title="Tarifs API au fil des exécutions",
+        subtitle="Prix Input ($/1M tokens) appliqué à la date de chaque test",
         height=490,
         yaxis_title="Tarif Input ($ / 1M tokens)",
         lock_axes=True,
@@ -1318,6 +1319,53 @@ def render_figure_png_bytes(
         )
 
 
+def _render_figures_batch_png_bytes(
+    valid_figures: list[tuple[str, go.Figure]],
+    width: int,
+    height: int,
+    scale: int,
+) -> dict[str, bytes]:
+    """Rend un lot de figures Plotly en PNG HD en 1 seul appel Kaleido Chromium (Opt. 6)."""
+    import kaleido
+
+    if not hasattr(kaleido, "write_fig_from_object_sync"):
+        raise RuntimeError("API batch Kaleido indisponible")
+
+    with tempfile.TemporaryDirectory(prefix="eval_iot_figs_") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        batch: list[dict[str, Any]] = []
+        out_items: list[tuple[str, Path]] = []
+        for idx, (filename, fig) in enumerate(valid_figures):
+            export_fig = go.Figure(fig)
+            export_fig.update_layout(
+                paper_bgcolor="#FFFFFF",
+                plot_bgcolor="#FFFFFF",
+                width=width,
+                height=height,
+            )
+            out_path = tmp_root / f"{idx:03d}_{Path(filename).name}"
+            batch.append(
+                {
+                    "fig": export_fig.to_plotly_json(),
+                    "path": str(out_path),
+                    "opts": {"format": "png", "width": width, "height": height, "scale": scale},
+                }
+            )
+            out_items.append((filename, out_path))
+
+        try:
+            kaleido.write_fig_from_object_sync(batch)
+        except Exception:
+            _ensure_kaleido_chrome()
+            kaleido.write_fig_from_object_sync(batch)
+
+        rendered: dict[str, bytes] = {}
+        for filename, out_path in out_items:
+            if out_path.is_file() and out_path.stat().st_size > 0:
+                rendered[filename] = out_path.read_bytes()
+        return rendered
+
+
 def build_figures_zip_bytes(
     figures: Iterable[tuple[str, go.Figure | None]],
     width: int = 1280,
@@ -1325,22 +1373,40 @@ def build_figures_zip_bytes(
     scale: int = 2,
     errors_out: list[str] | None = None,
 ) -> tuple[bytes, list[str]]:
-    """Génère en mémoire une archive ZIP contenant les figures PNG HD valides."""
+    """Génère en mémoire une archive ZIP contenant les figures PNG HD valides (rendu batch Kaleido, Opt. 6)."""
+    valid_figures: list[tuple[str, go.Figure]] = [
+        (filename, fig)
+        for filename, fig in figures
+        if fig is not None and is_exportable_figure(fig)
+    ]
+
+    rendered_map: dict[str, bytes] = {}
+    if valid_figures:
+        try:
+            rendered_map = _render_figures_batch_png_bytes(
+                valid_figures,
+                width=width,
+                height=height,
+                scale=scale,
+            )
+        except Exception:
+            rendered_map = {}
+
     buf = io.BytesIO()
     exported_names: list[str] = []
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for filename, fig in figures:
-            if fig is None or not is_exportable_figure(fig):
-                continue
-            try:
-                png_bytes = render_figure_png_bytes(fig, width=width, height=height, scale=scale)
-                if png_bytes:
-                    zf.writestr(filename, png_bytes)
-                    exported_names.append(filename)
-            except Exception as exc:
-                if errors_out is not None:
-                    errors_out.append(f"{filename}: {type(exc).__name__}: {exc}")
-                continue
+        for filename, fig in valid_figures:
+            png_bytes = rendered_map.get(filename)
+            if not png_bytes:
+                try:
+                    png_bytes = render_figure_png_bytes(fig, width=width, height=height, scale=scale)
+                except Exception as exc:
+                    if errors_out is not None:
+                        errors_out.append(f"{filename}: {type(exc).__name__}: {exc}")
+                    continue
+            if png_bytes:
+                zf.writestr(filename, png_bytes)
+                exported_names.append(filename)
     buf.seek(0)
     return buf.getvalue(), exported_names
 
