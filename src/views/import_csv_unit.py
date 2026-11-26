@@ -453,18 +453,7 @@ def render_unit_csv_panel(table_name: str) -> None:
     flash_key = f"unit_csv_flash_{table_name}"
 
     with st.container(border=True):
-        c_head, c_dl = st.columns([2.2, 1])
-        with c_head:
-            st.markdown(f"#### :material/upload_file: Import CSV : {title}")
-        with c_dl:
-            st.download_button(
-                ":material/download: Télécharger le modèle CSV",
-                data=build_csv_template(table_name),
-                file_name=f"modele_{table_name}.csv",
-                mime="text/csv",
-                key=f"dl_tpl_unit_{table_name}",
-                width="stretch",
-            )
+        st.markdown(f"#### :material/upload_file: Import CSV : {title}")
 
         if flash_key in st.session_state:
             st.success(st.session_state.pop(flash_key))
@@ -523,6 +512,20 @@ def render_unit_csv_panel(table_name: str) -> None:
                         key=f"csv_unit_prv_det_id_{sel_exec_id}",
                     )
                     selected_det_info = det_by_id[int(sel_det_id)]
+
+        is_global_child_scope = (
+            (table_name == "detection" and selected_exec_info is None)
+            or (table_name == "preuve" and selected_det_info is None)
+        )
+        tpl_suffix = "_global" if is_global_child_scope else ""
+        st.download_button(
+            ":material/download: Télécharger le modèle CSV"
+            + (" (import global)" if is_global_child_scope else ""),
+            data=build_csv_template(table_name, global_scope=is_global_child_scope),
+            file_name=f"modele_{table_name}{tpl_suffix}.csv",
+            mime="text/csv",
+            key=f"dl_tpl_unit_{table_name}{tpl_suffix}",
+        )
 
         uploader_ver = int(st.session_state.get(f"unit_csv_uploader_ver_{table_name}", 0))
         uploaded = st.file_uploader(

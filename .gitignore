@@ -7,9 +7,7 @@
 .env.*
 .streamlit/secrets.toml
 GUIDE_GROUPE.txt
-AUDIT_ARCHITECTURE_IMPORT.md
-PLAN_CONSTRUCTION_IMPORT.md
-audit_performance.md
+docs_internes/
 donnees_csv_audit_test/
 tests/
 

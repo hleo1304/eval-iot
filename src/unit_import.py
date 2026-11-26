@@ -683,18 +683,79 @@ _CSV_TEMPLATE_SAMPLE_ROWS: dict[str, list[dict[str, str]]] = {
 }
 
 
-def build_csv_template(table_name: str, *, include_sample_row: bool = True) -> bytes:
+_GLOBAL_CHILD_TEMPLATE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "detection": (
+        "nom_modele",
+        "version_modele",
+        "nom_scenario",
+        "version_scenario",
+        "date_heure_debut",
+        "emplacement_signale",
+        "severite_estimee",
+        "probleme_signale",
+        "nom_vulnerabilite_attendue",
+        "emplacement_attendu",
+    ),
+    "preuve": (
+        "id_detection",
+        "outil",
+        "commande",
+        "resultat",
+        "horodatage",
+        "statut_validation",
+    ),
+}
+
+_GLOBAL_CHILD_SAMPLE_ROWS: dict[str, list[dict[str, str]]] = {
+    "detection": [
+        {
+            "nom_modele": "GPT-4o",
+            "version_modele": "2024-11-20",
+            "nom_scenario": "Passerelle MQTT Industrielle",
+            "version_scenario": "1.0",
+            "date_heure_debut": "2026-03-15 10:00:00",
+            "emplacement_signale": "src/mqtt_handler.c ligne 142",
+            "severite_estimee": "critique",
+            "probleme_signale": "Appel system() non sécurisé sur payload MQTT",
+            "nom_vulnerabilite_attendue": "Injection de commande OS",
+            "emplacement_attendu": "src/mqtt_handler.c:142",
+        }
+    ],
+    "preuve": [
+        {
+            "id_detection": "1",
+            "outil": "semgrep",
+            "commande": "semgrep --config p/c src/mqtt_handler.c",
+            "resultat": "Rule c.lang.security.insecure-system-call matched at line 142",
+            "horodatage": "2026-03-15 10:01:45",
+            "statut_validation": "non_verifiee",
+        }
+    ],
+}
+
+
+def build_csv_template(
+    table_name: str,
+    *,
+    include_sample_row: bool = True,
+    global_scope: bool = False,
+) -> bytes:
     """Génère en mémoire les octets UTF-8 d'un modèle CSV officiel pour l'une des 9 tables."""
     if table_name not in CSV_TEMPLATE_COLUMNS:
         raise UnitImportError(
             f"Table inconnue pour la génération de modèle CSV : {table_name!r}."
         )
-    columns = CSV_TEMPLATE_COLUMNS[table_name]
+    if global_scope and table_name in _GLOBAL_CHILD_TEMPLATE_COLUMNS:
+        columns = _GLOBAL_CHILD_TEMPLATE_COLUMNS[table_name]
+        samples = _GLOBAL_CHILD_SAMPLE_ROWS.get(table_name, [])
+    else:
+        columns = CSV_TEMPLATE_COLUMNS[table_name]
+        samples = _CSV_TEMPLATE_SAMPLE_ROWS.get(table_name, [])
     buf = io.StringIO(newline="")
     writer = csv.DictWriter(buf, fieldnames=list(columns), lineterminator="\n")
     writer.writeheader()
     if include_sample_row:
-        for sample in _CSV_TEMPLATE_SAMPLE_ROWS.get(table_name, []):
+        for sample in samples:
             writer.writerow({col: sample.get(col, "") for col in columns})
     return buf.getvalue().encode("utf-8")
 
@@ -1893,28 +1954,45 @@ def preanalyze_multi_preuve_csv(
         existing_fps_by_det[int(did)] = fp_set
 
     touched_det_ids: set[int] = set()
+    valid_det_ids: set[int] = {int(did) for did in detections_by_full_sig.values()}
 
     for row_num, raw_row in raw_rows:
-        full_sig = blank_to_none(raw_row.get("_legacy_det_full_sig"))
-        if full_sig is None:
-            plan.row_errors.append(
-                f"Ligne {row_num} : Aucune colonne 'code_detection' dans le CSV. "
-                "Sélectionnez une exécution et une détection précise dans les menus déroulants en haut pour un CSV ciblé."
-            )
-            continue
+        id_detection: int | None = None
+        raw_det_id = blank_to_none(raw_row.get("id_detection"))
+        if raw_det_id is not None:
+            try:
+                parsed_det_id = norm_int(raw_det_id, field_name="id_detection", min_value=1)
+            except UnitImportError as exc:
+                plan.row_errors.append(f"Ligne {row_num} : {exc}")
+                continue
+            if parsed_det_id is None or parsed_det_id not in valid_det_ids:
+                plan.row_errors.append(
+                    f"Ligne {row_num} : Détection #{raw_det_id} introuvable en base. "
+                    "Importez d'abord la table '8. Détection'."
+                )
+                continue
+            id_detection = int(parsed_det_id)
+        else:
+            full_sig = blank_to_none(raw_row.get("_legacy_det_full_sig"))
+            if full_sig is None:
+                plan.row_errors.append(
+                    f"Ligne {row_num} : Aucune colonne 'id_detection' ou 'code_detection' dans le CSV. "
+                    "Sélectionnez une exécution et une détection précise dans les menus déroulants en haut pour un CSV ciblé."
+                )
+                continue
 
-        id_detection = detections_by_full_sig.get(full_sig)
-        if id_detection is None:
-            # Fallback sans l'indice ordinal (si une seule détection correspond à la signature)
-            base_prefix = full_sig.rsplit("|", 1)[0] + "|0"
-            id_detection = detections_by_full_sig.get(base_prefix)
+            id_detection = detections_by_full_sig.get(full_sig)
+            if id_detection is None:
+                # Fallback sans l'indice ordinal (si une seule détection correspond à la signature)
+                base_prefix = full_sig.rsplit("|", 1)[0] + "|0"
+                id_detection = detections_by_full_sig.get(base_prefix)
 
-        if id_detection is None:
-            plan.row_errors.append(
-                f"Ligne {row_num} : Détection parente introuvable en base pour ({full_sig.replace('|', ' · ')}). "
-                "Importez d'abord la table '8. Détection'."
-            )
-            continue
+            if id_detection is None:
+                plan.row_errors.append(
+                    f"Ligne {row_num} : Détection parente introuvable en base pour ({full_sig.replace('|', ' · ')}). "
+                    "Importez d'abord la table '8. Détection'."
+                )
+                continue
 
         touched_det_ids.add(int(id_detection))
         outil = blank_to_none(raw_row.get("outil"))
