@@ -39,6 +39,7 @@ from src.ui.logos import get_provider_logo_uri
 from src.ui.theme import (
     build_provider_color_map,
     get_provider_color,
+    render_empty_state_import_notice,
     render_focus_model_banner,
     render_kpi_card,
     render_section_title,
@@ -764,9 +765,11 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
     summary = compute_summary_kpis_from_exec_df(df_exec)
 
     if df_bench_all.empty or df_bench_all["nb_executions_terminees"].fillna(0).sum() == 0:
-        st.info(
+        render_empty_state_import_notice(
             "Aucune exécution terminée pour ce périmètre de filtrage. "
-            "Ajustez les filtres latéraux ou importez des données dans l'onglet Ajout de données."
+            "Ajustez les filtres latéraux ou importez des données dans ",
+            link_label="l'onglet Ajout de données",
+            suffix_text=".",
         )
         if df_bench_all.empty:
             return

@@ -21,6 +21,7 @@ from src.ui.logos import get_provider_logo_uri
 from src.ui.theme import (
     build_provider_color_map,
     get_provider_color,
+    render_empty_state_import_notice,
     render_scroll_anchor,
     render_section_title,
     trigger_scroll_to_anchor,
@@ -256,8 +257,10 @@ def render_tab_models() -> None:
 
     modeles = fetch_dropdown_modeles()
     if not modeles:
-        st.info(
-            "Aucun modèle LLM enregistré en base. Créez-en un depuis la vue Ajout de données."
+        render_empty_state_import_notice(
+            "Aucun modèle LLM enregistré en base. Créez-en un depuis ",
+            link_label="l'onglet Ajout de données",
+            suffix_text=".",
         )
         return
 

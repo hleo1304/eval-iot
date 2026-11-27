@@ -21,6 +21,7 @@ from src.queries import (
 )
 from src.ui.logos import get_provider_logo_html
 from src.ui.theme import (
+    render_empty_state_import_notice,
     render_kpi_card,
     render_scroll_anchor,
     render_section_title,
@@ -45,7 +46,11 @@ def render_tab_audit() -> None:
 
     df_execs = fetch_audit_executions()
     if df_execs.empty:
-        st.info("Aucune exécution disponible en base. Ajoutez ou importez des données dans l'onglet Ajout de données.")
+        render_empty_state_import_notice(
+            "Aucune exécution disponible en base. Ajoutez ou importez des données dans ",
+            link_label="l'onglet Ajout de données",
+            suffix_text=".",
+        )
         return
 
     if st.session_state.get("audit_flash_success"):

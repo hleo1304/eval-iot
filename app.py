@@ -9,6 +9,7 @@ from src.queries import fetch_db_counts, fetch_filter_options
 from src.ui.logos import get_lucide_svg
 from src.ui.theme import inject_aa_theme, render_sidebar_heading, render_toggle_with_help
 from src.views.tab_audit import render_tab_audit
+from src.views.tab_delete import render_tab_delete
 from src.views.tab_import import render_tab_import
 from src.views.tab_kpi import render_tab_kpi
 from src.views.tab_models import render_tab_models
@@ -16,6 +17,7 @@ from src.views.tab_models import render_tab_models
 NAV_PAGES: dict[str, str] = {
     "kpi": ":material/analytics: Dashboard KPI",
     "import": ":material/database: Ajout de données",
+    "delete": ":material/delete_sweep: Suppression de données",
     "models": ":material/tune: Modèles & Tarifs",
     "audit": ":material/fact_check: Audit & Correction",
 }
@@ -43,6 +45,12 @@ if st.query_params.get("reset_filters") == "1":
     ):
         st.session_state.pop(_fk, None)
     del st.query_params["reset_filters"]
+    st.rerun()
+
+requested_page = st.query_params.get("page")
+if requested_page in NAV_PAGES:
+    st.session_state["active_page"] = requested_page
+    del st.query_params["page"]
     st.rerun()
 
 if st.session_state.get("active_page") not in NAV_PAGES:
@@ -273,7 +281,7 @@ with st.sidebar:
 if not db_ok:
     st.stop()
 
-# Navigation principale à 4 pages conditionnelles (icônes Google Material Symbols, zéro emoji Unicode)
+# Navigation principale à 5 pages conditionnelles (icônes Google Material Symbols, zéro emoji Unicode)
 active_page = st.segmented_control(
     "Navigation principale",
     options=list(NAV_PAGES.keys()),
@@ -290,6 +298,8 @@ if active_page == "kpi":
     render_tab_kpi(filters)
 elif active_page == "import":
     render_tab_import()
+elif active_page == "delete":
+    render_tab_delete()
 elif active_page == "models":
     render_tab_models()
 elif active_page == "audit":

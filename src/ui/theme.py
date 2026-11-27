@@ -790,6 +790,20 @@ def inject_aa_theme() -> None:
         .stButton > button[kind="primary"]:disabled span {{
             color: #6B7280 !important;
         }}
+        .st-key-del_exec_btn button:not(:disabled) {{
+            background-color: #DC2626 !important;
+            border-color: #DC2626 !important;
+            color: #FFFFFF !important;
+        }}
+        .st-key-del_exec_btn button:not(:disabled) p,
+        .st-key-del_exec_btn button:not(:disabled) span {{
+            color: #FFFFFF !important;
+        }}
+        .st-key-del_exec_btn button:hover:not(:disabled) {{
+            background-color: #B91C1C !important;
+            border-color: #B91C1C !important;
+            color: #FFFFFF !important;
+        }}
 
         /* 3. Cadre droit net sur les cartes graphiques et suppression des scrollbars internes */
         [data-testid="stDataFrame"] {{
@@ -1257,6 +1271,26 @@ def render_chart_caption(text: str) -> None:
     """Affiche un sous-titre explicatif métier sous un graphique."""
     st.markdown(
         f'<div class="aa-chart-note">{html.escape(text)}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_empty_state_import_notice(
+    prefix_text: str,
+    *,
+    link_label: str = "l'onglet Ajout de données",
+    suffix_text: str = ".",
+) -> None:
+    """Affiche un bandeau d'information avec lien cliquable direct vers la page Ajout de données."""
+    safe_prefix = html.escape(prefix_text)
+    safe_link = html.escape(link_label)
+    safe_suffix = html.escape(suffix_text)
+    st.markdown(
+        f"""
+        <div style="background-color:rgba(28, 131, 225, 0.1); color:rgb(0, 66, 128); border-radius:0.5rem; padding:1rem 1.1rem; font-size:0.9rem; line-height:1.5; margin-bottom:1rem;">
+            {safe_prefix}<a href="?page=import" target="_self" style="color:rgb(0, 66, 128); font-weight:700; text-decoration:underline; cursor:pointer;">{safe_link}</a>{safe_suffix}
+        </div>
+        """,
         unsafe_allow_html=True,
     )
 
