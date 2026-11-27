@@ -129,3 +129,5 @@ CREATE INDEX IF NOT EXISTS idx_preuve_statut                  ON preuve(statut_v
 CREATE INDEX IF NOT EXISTS idx_preuve_detection_statut        ON preuve(id_detection, statut_validation);
 CREATE INDEX IF NOT EXISTS idx_detection_exec_occ             ON detection(id_execution, id_occurrence);
 CREATE INDEX IF NOT EXISTS idx_execution_debut_id_desc        ON execution(date_heure_debut DESC, id_execution DESC);
+
+
