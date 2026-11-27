@@ -1,12 +1,12 @@
-"""Module UI d'import CSV unitaire : Pré-analyse, Diff 3 paniers (st.data_editor) & Modale @st.dialog parents manquants (Étape 5).
+"""Module UI d'import CSV unitaire: Pré-analyse, Diff 3 paniers (st.data_editor) & Modale @st.dialog parents manquants.
 
-Couvre les exigences d'audit :
-- ST-5 : Invalidation d'état par empreinte SHA-256 du contenu binaire (compute_bytes_sha256) et persistance en RAM.
-- ST-2 & ARCH-2 : Création des parents manquants via modale @st.dialog réutilisant render_entity_form, avec clés basées sur un hash MD5 de (parent_table, parent_key) (jamais enumerate()).
-- SEC-2 : Affichage du Diff Panier 3 via st.data_editor natif (zéro unsafe_allow_html=True sur données CSV).
-- MET-1 : Bandeau st.warning explicite en cas de changement d'éditeur sur la table modele.
-- SQL-2 : Alerte et choix obligatoire Mode A (Remplacer) vs Mode B (Ajouter uniquement les nouvelles) sur detection et preuve lorsque le parent possède déjà N > 0 lignes en base.
-- CONC-1 : Interception de ConcurrencyConflictError avec recalcul automatique du diff.
+Couvre les exigences d'audit:
+- Invalidation d'état par empreinte SHA-256 du contenu binaire (compute_bytes_sha256) et persistance en RAM.
+- Création des parents manquants via modale @st.dialog réutilisant render_entity_form, avec clés basées sur un hash MD5 de (parent_table, parent_key) (jamais enumerate).
+- Affichage du Diff Panier 3 via st.data_editor natif (zéro unsafe_allow_html=True sur données CSV).
+- Bandeau st.warning explicite en cas de changement d'éditeur sur la table modele.
+- Alerte et choix obligatoire Mode A (Remplacer) vs Mode B (Ajouter uniquement les nouvelles) sur detection et preuve lorsque le parent possède déjà N > 0 lignes en base.
+- Interception de ConcurrencyConflictError avec recalcul automatique du diff.
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ def _format_natural_key(key_tuple: tuple[Any, ...]) -> str:
 
 
 def _missing_parent_md5(parent_table: str, parent_key: tuple[Any, ...]) -> str:
-    """Construit un hash MD5 déterministe de la clé naturelle du parent manquant (ST-2)."""
+    """Construit un hash MD5 déterministe de la clé naturelle du parent manquant."""
     raw = f"{parent_table}:{parent_key!r}".encode("utf-8")
     return hashlib.md5(raw).hexdigest()[:10]
 
@@ -113,7 +113,7 @@ def _open_missing_parent_dialog(
 
 
 def _render_blocking_errors(plan: PreAnalysisPlan) -> None:
-    """Bloc 1 : Affiche les erreurs bloquantes ligne par ligne dans un st.dataframe clair."""
+    """Bloc 1: Affiche les erreurs bloquantes ligne par ligne dans un st.dataframe clair."""
     st.error(
         f"Validation bloquée : {len(plan.row_errors)} erreur(s) détectée(s) dans le fichier CSV. "
         "Corrigez le fichier avant d'importer."
@@ -123,7 +123,7 @@ def _render_blocking_errors(plan: PreAnalysisPlan) -> None:
 
 
 def _render_missing_parents_block(plan: PreAnalysisPlan) -> None:
-    """Bloc 2 : Liste les parents manquants dédupliqués avec bouton d'ouverture de la modale."""
+    """Bloc 2: Liste les parents manquants dédupliqués avec bouton d'ouverture de la modale."""
     st.warning(
         f"{len(plan.missing_parents)} élément(s) parent(s) manquant(s) en base. "
         "Créez-les directement via les boutons ci-dessous : votre fichier CSV reste conservé en mémoire."
@@ -172,7 +172,7 @@ def _render_unique_table_diff_and_commit(
     flash_key: str,
     active_name: str,
 ) -> None:
-    """Bloc 3 & 4 : Affiche la comparaison avant import et le bouton de confirmation."""
+    """Bloc 3 & 4: Affiche la comparaison avant import et le bouton de confirmation."""
     title = _TABLE_TITLES.get(table_name, table_name)
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -342,7 +342,7 @@ def _render_child_table_diff_and_commit(
     flash_key: str,
     active_name: str,
 ) -> None:
-    """Bloc 3 bis & 4 : Gestion du remplacement ou de l'ajout sur detection et preuve."""
+    """Bloc 3 bis & 4: Gestion du remplacement ou de l'ajout sur detection et preuve."""
     title = _TABLE_TITLES.get(table_name, table_name)
     mode: Literal["replace", "append_new"] = "append_new"
     scope_id = parent_id if parent_id is not None else "all"
@@ -458,7 +458,7 @@ def render_unit_csv_panel(table_name: str) -> None:
         if flash_key in st.session_state:
             st.success(st.session_state.pop(flash_key))
 
-        # Sélecteur de périmètre pour detection et preuve :
+        # Sélecteur de périmètre pour detection et preuve:
         # Par défaut = "Toutes les exécutions / détections du CSV", ou Focus sur une exécution / détection précise
         selected_exec_info: dict[str, Any] | None = None
         selected_det_info: dict[str, Any] | None = None
@@ -569,7 +569,7 @@ def render_unit_csv_panel(table_name: str) -> None:
                     args=(table_name,),
                 )
 
-        # Cache en session du PreAnalysisPlan indexé par (SHA-256 CSV, scope, _db_write_gen) (Opt. 5, ST-5, ST-2)
+        # Cache en session du PreAnalysisPlan indexé par (SHA-256 CSV, scope, _db_write_gen)
         db_write_gen = int(st.session_state.get("_db_write_gen", 0))
         scope_sig = (
             int(selected_exec_info["id_execution"]) if selected_exec_info else None,

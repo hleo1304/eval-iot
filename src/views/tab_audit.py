@@ -1,4 +1,4 @@
-"""Onglet 3 : Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves : Zéro emoji)."""
+"""Onglet 3: Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves)."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _safe_int(val: Any, default: int = 0) -> int:
 
 @st.fragment
 def render_tab_audit() -> None:
-    """Affiche les tableaux d'audit en lecture seule (st.dataframe) et les contrôles de correction (Opt. 8)."""
+    """Affiche les tableaux d'audit en lecture seule (st.dataframe) et les contrôles de correction."""
     render_scroll_anchor("aa-audit-top")
     render_section_title("Audit & Correction manuelle des détections et preuves", icon="shield")
 
@@ -165,7 +165,7 @@ def render_tab_audit() -> None:
         )
 
     # ========================================================================
-    # Bloc A : Qualification des détections (VP / FP) : st.dataframe lecture seule
+    # Bloc A: Qualification des détections (VP / FP): st.dataframe lecture seule
     # ========================================================================
     render_section_title("1. Qualification des détections (VP / FP)", icon="sliders")
 
@@ -289,7 +289,7 @@ def render_tab_audit() -> None:
                         st.error("Modification refusée : " + translate_db_error(exc))
 
     # ========================================================================
-    # Bloc B : Validation des preuves techniques : st.dataframe lecture seule
+    # Bloc B: Validation des preuves techniques: st.dataframe lecture seule
     # ========================================================================
     render_section_title(
         "2. Validation des preuves techniques",

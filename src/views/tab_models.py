@@ -1,4 +1,4 @@
-"""Page 3 : Modèles & Tarifs : catalogue lecture seule et mise à jour sécurisée."""
+"""Page 3: Modèles & Tarifs: catalogue lecture seule et mise à jour sécurisée."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ _MODEL_WIDGET_KEY_PREFIXES: tuple[str, ...] = (
 
 
 def _format_tariff_4(val: Any) -> str:
-    """Formate un tarif Decimal en chaîne exacte à 4 décimales sans passage par float (SQL-4)."""
+    """Formate un tarif Decimal en chaîne exacte à 4 décimales sans passage par float."""
     dec = norm_numeric_4(val, field_name="tarif", min_value=Decimal("0.0000"))
     return f"{(dec if dec is not None else Decimal('0.0000')):.4f}"
 
@@ -139,11 +139,11 @@ def prepare_model_update(
 ) -> tuple[tuple[Any, ...], list[FieldDiff]]:
     """Valide/normalise les valeurs saisies et calcule (expected_snapshot, diffs) pour update_single_entity_optimistic.
 
-    Garantit :
-    - L'ordre exact de TABLE_SPECS['modele'].mutable_cols pour expected_snapshot (CONC-1).
-    - La normalisation Decimal à 4 décimales (SQL-4), entier >= 1, label sûr (SEC-2) et éditeur canonique (ST-3).
-    - Zéro modification de la clé naturelle (nom_modele, version) (SQL-1).
-    """
+ Garantit:
+ - L'ordre exact de TABLE_SPECS['modele'].mutable_cols pour expected_snapshot.
+ - La normalisation Decimal à 4 décimales, entier >= 1, label sûr et éditeur canonique.
+ - Zéro modification de la clé naturelle (nom_modele, version).
+ """
     spec = TABLE_SPECS["modele"]
 
     # 1. Validation et normalisation des nouvelles valeurs saisies
@@ -242,7 +242,7 @@ def _clear_model_widget_keys(id_modele: int) -> None:
 
 @st.fragment
 def render_tab_models() -> None:
-    """Affiche le catalogue lecture seule des modèles LLM et le panneau de mise à jour optimiste (Opt. 8)."""
+    """Affiche le catalogue lecture seule des modèles LLM et le panneau de mise à jour optimiste."""
     render_scroll_anchor("aa-models-top")
     render_section_title("Catalogue des modèles LLM & Tarifs courants", icon="database")
 
@@ -265,7 +265,7 @@ def render_tab_models() -> None:
         return
 
     # ------------------------------------------------------------------------
-    # Bloc 1 : Catalogue des modèles LLM (st.dataframe lecture seule)
+    # Bloc 1: Catalogue des modèles LLM (st.dataframe lecture seule)
     # ------------------------------------------------------------------------
     catalog_rows = build_models_catalog_rows(modeles)
     st.dataframe(
@@ -276,7 +276,7 @@ def render_tab_models() -> None:
     )
 
     # ------------------------------------------------------------------------
-    # Bloc 2 : Mettre à jour un modèle & ses tarifs
+    # Bloc 2: Mettre à jour un modèle & ses tarifs
     # ------------------------------------------------------------------------
     render_section_title(
         "Mettre à jour un modèle & ses tarifs",
@@ -317,7 +317,7 @@ def render_tab_models() -> None:
             )
         st.caption("Le nom et la version identifient le modèle et ne peuvent pas être modifiés.")
 
-        # Champs modifiables pré-remplis (clés incluant id_modele pour éviter ST-1)
+        # Champs modifiables pré-remplis (clés incluant id_modele pour éviter )
         existing_editors = fetch_distinct_values("modele", "editeur")
         editor_options = _merge_distinct_options(
             existing_editors,
@@ -334,7 +334,7 @@ def render_tab_models() -> None:
             else 0
         )
 
-        # Sélecteur d'éditeur hors st.form afin d'afficher instantanément l'alerte orange MET-1 (Opt. 8)
+        # Sélecteur d'éditeur hors st.form afin d'afficher instantanément l'alerte orange 
         raw_editeur = st.selectbox(
             "Éditeur",
             options=editor_options,
@@ -349,7 +349,7 @@ def render_tab_models() -> None:
         if preview_editeur is not None and preview_editeur != current_editeur_db:
             st.warning(MET1_EDITEUR_WARNING)
 
-        # Champs numériques / mode regroupés dans un st.form : zéro rerun pendant la frappe (Opt. 8, ST-1)
+        # Champs numériques / mode regroupés dans un st.form: zéro rerun pendant la frappe
         with st.form(
             key=f"form_upd_model_{id_modele}",
             border=False,

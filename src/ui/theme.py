@@ -1,4 +1,4 @@
-"""Charte graphique éditoriale Artificial Analysis (Light Mode) : Onglets pilules & Sidebar propre."""
+"""Charte graphique éditoriale Artificial Analysis (Light Mode): Onglets pilules & Sidebar propre."""
 
 from __future__ import annotations
 

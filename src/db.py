@@ -25,7 +25,7 @@ except ImportError:  # pragma: no cover - fallback gracieux si psycopg_pool abse
 LOCAL_FALLBACK_URL = "postgresql://postgres:postgres@localhost:5432/iot_db"
 _PROJECT_SECRETS_PATH = Path(__file__).resolve().parent.parent / ".streamlit" / "secrets.toml"
 
-# Registre d'invalidation sélective des caches par table PostgreSQL (Opt. 4)
+# Registre d'invalidation sélective des caches par table PostgreSQL
 _CACHE_REGISTRY_BY_TABLE: dict[str, list[Any]] = {}
 _ALL_REGISTERED_CACHES: list[Any] = []
 
@@ -50,12 +50,12 @@ def register_table_cache(tables: Iterable[str]) -> Callable[[Any], Any]:
 def get_database_url() -> str:
     """Retourne l'URL de connexion PostgreSQL selon l'environnement actif (mise en cache).
 
-    Ordre de priorité :
-    1. ``st.secrets["DATABASE_URL"]`` (Streamlit Community Cloud + Neon SSL)
-    2. Variable d'environnement ``DATABASE_URL``
-    3. ``.streamlit/secrets.toml`` local (utile hors ``streamlit run``)
-    4. Fallback local Docker (``postgresql://postgres:postgres@localhost:5432/iot_db``)
-    """
+ Ordre de priorité:
+ 1. ``st.secrets["DATABASE_URL"]`` (Streamlit Community Cloud + Neon SSL)
+ 2. Variable d'environnement ``DATABASE_URL``
+ 3. ``.streamlit/secrets.toml`` local (utile hors ``streamlit run``)
+ 4. Fallback local Docker (``postgresql://postgres:postgres@localhost:5432/iot_db``)
+ """
     try:
         secret_url = st.secrets["DATABASE_URL"]
         if secret_url:
@@ -180,7 +180,7 @@ class _FallbackConnectionHolder:
 
 @st.cache_resource(show_spinner=False)
 def _get_connection_pool(url: str) -> Any:
-    """Instancie un pool de connexions PostgreSQL persistant unique par processus Streamlit (Opt. 1)."""
+    """Instancie un pool de connexions PostgreSQL persistant unique par processus Streamlit."""
     if ConnectionPool is not None:
         return ConnectionPool(
             conninfo=url,
@@ -198,8 +198,8 @@ def _get_connection_pool(url: str) -> Any:
 def get_connection() -> Iterator[psycopg.Connection[Any]]:
     """Emprunte une connexion chaude au pool et la restitue (avec ROLLBACK auto hors transaction) à la sortie.
 
-    Effectue un essai de reconnexion unique en cas de réveil à froid (Neon Serverless).
-    """
+ Effectue un essai de reconnexion unique en cas de réveil à froid (Neon Serverless).
+ """
     url = get_database_url()
     pool = _get_connection_pool(url)
     if ConnectionPool is not None and isinstance(pool, ConnectionPool):
@@ -285,7 +285,7 @@ def query_dfs(
                         c = conn.cursor()
                         c.execute(sql_text, params)
                         cursors.append((key, c))
-                    # Flush & réception de tous les résultats avant lecture de c.description / fetchall()
+                    # Flush & réception de tous les résultats avant lecture de c.description / fetchall
                     pipe.sync()
                     for key, c in cursors:
                         columns = [desc.name for desc in c.description] if c.description else []
@@ -369,7 +369,7 @@ def invalidate_db_health_cache() -> None:
 
 
 def reset_db_connection_and_caches() -> None:
-    """Ferme et recrée le pool PostgreSQL, invalide check_db_health() et purge tous les caches de données."""
+    """Ferme et recrée le pool PostgreSQL, invalide check_db_health et purge tous les caches de données."""
     try:
         url = get_database_url()
         pool = _get_connection_pool(url)
@@ -394,12 +394,12 @@ def reset_db_connection_and_caches() -> None:
 
 
 def check_db_health(force_refresh: bool = False) -> tuple[bool, str, int]:
-    """Vérifie l'accessibilité de PostgreSQL et le déploiement du schéma Eval-IoT en 1 requête SQL (Opt. 2).
+    """Vérifie l'accessibilité de PostgreSQL et le déploiement du schéma Eval-IoT en 1 requête SQL.
 
-    - Met en cache le résultat positif (db_ok=True) pendant 5 minutes en session Streamlit (0 ms par clic).
-    - Un rechargement F5 ou un clic sur le badge de connexion dans la sidebar force une revérification immédiate.
-    - Un résultat négatif (db_ok=False) n'est jamais mis en cache.
-    """
+ - Met en cache le résultat positif (db_ok=True) pendant 5 minutes en session Streamlit (0 ms par clic).
+ - Un rechargement F5 ou un clic sur le badge de connexion dans la sidebar force une revérification immédiate.
+ - Un résultat négatif (db_ok=False) n'est jamais mis en cache.
+ """
     in_session = _has_script_run_ctx()
     if in_session and not force_refresh:
         cached = st.session_state.get(_DB_HEALTH_CACHE_KEY)

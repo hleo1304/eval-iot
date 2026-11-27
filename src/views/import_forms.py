@@ -1,8 +1,8 @@
 """Formulaires manuels d'ajout et de mise à jour unitaire pour les 9 tables du schéma Eval-IoT.
 
-Optimisé pour une réactivité instantanée :
+Optimisé pour une réactivité instantanée:
 - Les champs de saisie texte/numériques sont regroupés dans un `st.form` pour éviter tout rerun pendant la frappe.
-- Seuls les sélecteurs parents à dépendance dynamique sont placés au-dessus du `st.form` (ST-1, SQL-1, SQL-3, MET-3).
+- Seuls les sélecteurs parents à dépendance dynamique sont placés au-dessus du `st.form`.
 - Les requêtes de listes déroulantes et d'autocomplétion sont mises en cache en mémoire (@st.cache_data) et invalidées après chaque écriture.
 """
 
@@ -211,7 +211,7 @@ def _render_autocomplete_selectbox(
     key: str,
     placeholder: str = "Choisir ou saisir...",
 ) -> str | None:
-    """Affiche un st.selectbox avec accept_new_options=True et normalise la casse (ST-3, MET-4)."""
+    """Affiche un st.selectbox avec accept_new_options=True et normalise la casse."""
     clean_prefill = resolve_canonical_option(prefill_val, options)
     full_options = _merge_distinct_options(options, prefill_val=clean_prefill)
 
@@ -811,7 +811,7 @@ def _render_form_benchmark_scenario(
     key_prefix: str,
     on_saved: Callable[[], None] | None,
 ) -> None:
-    """Écran dédié de synchronisation complète Benchmark ↔ Scénario (ST-4)."""
+    """Écran dédié de synchronisation complète Benchmark ↔ Scénario."""
     benchmarks = fetch_dropdown_benchmarks()
     scenarios = fetch_dropdown_scenarios()
 
@@ -1255,7 +1255,7 @@ def _render_form_occurrence_attendue(
                 on_saved=on_saved,
             )
 
-    # Rendu persistant hors `if submitted` afin que le clic sur `+ Créer « ... »` ouvre bien @st.dialog
+    # Rendu persistant hors `if submitted` afin que le clic sur `+ Créer «... »` ouvre bien @st.dialog
     active_missing: list[dict[str, Any]] = list(st.session_state.get(missing_state_key) or [])
     still_missing: list[dict[str, Any]] = []
     for entry in active_missing:
@@ -1313,7 +1313,7 @@ def _render_form_execution(
     key_prefix: str,
     on_saved: Callable[[], None] | None,
 ) -> None:
-    """Formulaire d'exécution : Modèle et Statut hors st.form, champs de saisie dans st.form."""
+    """Formulaire d'exécution: Modèle et Statut hors st.form, champs de saisie dans st.form."""
     modeles = fetch_dropdown_modeles()
     scenarios = fetch_dropdown_scenarios()
 
@@ -1634,7 +1634,7 @@ def _render_form_preuve(
     key_prefix: str,
     on_saved: Callable[[], None] | None,
 ) -> None:
-    """Formulaire de preuve : sélection d'exécution puis de détection hors st.form, champs dans st.form."""
+    """Formulaire de preuve: sélection d'exécution puis de détection hors st.form, champs dans st.form."""
     executions = fetch_dropdown_executions()
     if not executions:
         st.warning("Aucune exécution en base. Créez d'abord une exécution et une détection.")

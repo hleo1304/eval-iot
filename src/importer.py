@@ -205,7 +205,7 @@ def _executemany_fetchone(
     query: str,
     params_list: list[tuple[Any, ...]],
 ) -> list[tuple[Any, ...] | None]:
-    """Exécute un lot RETURNING via pipeline Psycopg 3 (1 RTT) et retourne fetchone() pour chaque entrée."""
+    """Exécute un lot RETURNING via pipeline Psycopg 3 (1 RTT) et retourne fetchone pour chaque entrée."""
     if not params_list:
         return []
     cur.executemany(query, params_list, returning=True)
@@ -218,7 +218,7 @@ def _executemany_fetchone(
 
 
 def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportReport:
-    """Importe les 9 CSV dans PostgreSQL en lots pipelinés au sein d'une transaction atomique unique (Opt. 3)."""
+    """Importe les 9 CSV dans PostgreSQL en lots pipelinés au sein d'une transaction atomique unique."""
     parsed = parse_uploaded_csvs(files_by_name)
     report = ImportReport()
 

@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 from src.ui.logos import get_provider_logo_uri
 from src.ui.theme import AA_PALETTE, MONO_STACK, build_provider_color_map, get_provider_color
 
-# Configuration statique par défaut : modebar masquée et zoom désactivé (barres, lignes, heatmaps)
+# Configuration statique par défaut: modebar masquée et zoom désactivé (barres, lignes, heatmaps)
 PLOTLY_CONFIG: dict[str, Any] = {
     "displayModeBar": False,
     "scrollZoom": False,
@@ -23,7 +23,7 @@ PLOTLY_CONFIG: dict[str, Any] = {
     "responsive": True,
 }
 
-# Configuration dédiée au scatter Pareto : pan + scrollZoom + 3 boutons uniquement
+# Configuration dédiée au scatter Pareto: pan + scrollZoom + 3 boutons uniquement
 PLOTLY_PARETO_CONFIG: dict[str, Any] = {
     "displayModeBar": True,
     "scrollZoom": True,
@@ -251,7 +251,7 @@ def _apply_dense_xaxis_if_needed(fig: go.Figure, n_items: int) -> None:
 
 
 # ============================================================================
-# Bandeau supérieur : 3 cartes graphiques côte à côte (height=430, survol overlay)
+# Bandeau supérieur: 3 cartes graphiques côte à côte (height=430, survol overlay)
 # ============================================================================
 
 
@@ -260,7 +260,7 @@ def build_top_f1_bar_chart(
     focus_model_ids: set[int] | None = None,
     provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
-    """Carte 1 (Haut) : Score F1 (%) par modèle avec trace overlay invisible pleine hauteur."""
+    """Carte 1 (Haut): Score F1 (%) par modèle avec trace overlay invisible pleine hauteur."""
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Score F1 (%)", height=430, show_legend=False)
@@ -290,7 +290,7 @@ def build_top_f1_bar_chart(
         for lbl, ed, v, mid in zip(labels, editeurs, vals, model_ids)
     ]
 
-    # 1re trace (index 0, DERRIÈRE la barre colorée en SVG) : colonne pleine hauteur pour halo CSS au survol + clic Focus
+    # 1re trace (index 0, DERRIÈRE la barre colorée en SVG): colonne pleine hauteur pour halo CSS au survol + clic Focus
     fig.add_trace(
         go.Bar(
             x=labels,
@@ -301,7 +301,7 @@ def build_top_f1_bar_chart(
             showlegend=False,
         )
     )
-    # 2e trace (index 1, AU-DESSUS du halo) : barre colorée visible (hoverinfo="skip")
+    # 2e trace (index 1, AU-DESSUS du halo): barre colorée visible (hoverinfo="skip")
     fig.add_trace(
         go.Bar(
             x=labels,
@@ -336,7 +336,7 @@ def build_top_latency_bar_chart(
     focus_model_ids: set[int] | None = None,
     provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
-    """Carte 2 (Haut) : Latence moyenne (s) par modèle avec trace de fond pleine hauteur en index 0."""
+    """Carte 2 (Haut): Latence moyenne (s) par modèle avec trace de fond pleine hauteur en index 0."""
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Latence moyenne (s)", height=430, show_legend=False)
@@ -413,7 +413,7 @@ def build_top_cost_bar_chart(
     focus_model_ids: set[int] | None = None,
     provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
-    """Carte 3 (Haut) : Coût total (USD) par modèle avec trace de fond pleine hauteur en index 0."""
+    """Carte 3 (Haut): Coût total (USD) par modèle avec trace de fond pleine hauteur en index 0."""
     fig = go.Figure()
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     if df_bench.empty:
@@ -572,7 +572,7 @@ def build_pareto_f1_cost_chart(
     focus_model_ids: set[int] | None = None,
     provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
-    """Graphe Pareto : points circulaires uniformes (size=10), couleurs éditeur, Quadrant optimal & marges 12 %."""
+    """Graphe Pareto: points circulaires uniformes (size=10), couleurs éditeur, Quadrant optimal & marges 12 %."""
     fig = go.Figure()
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     pareto_subtitle = "Score F1 selon le coût total (frontière de Pareto en pointillés)"
@@ -758,7 +758,7 @@ def build_prf1_grouped_chart(
         for mid in valid["id_modele"]
     ]
     custom_rows = [[lbl, mid] for lbl, mid in zip(labels, model_ids)]
-    # Trace 0 neutre pour isoler la règle CSS .barlayer .trace:first-child réservée aux 3 bar charts du haut
+    # Trace 0 neutre pour isoler la règle CSS.barlayer.trace:first-child réservée aux 3 bar charts du haut
     fig.add_trace(go.Bar(x=[], y=[], showlegend=False, hoverinfo="skip"))
     series = [
         ("Précision", "precision_globale", "#7C9EB2"),
@@ -804,7 +804,7 @@ def build_scenario_heatmap_chart(
     df_matrix: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe Heatmap Modèle x Scénario : dégradé #EEF2FF -> #4F46E5 et affichage compact '0 FP' / '1 FP'."""
+    """Graphe Heatmap Modèle x Scénario: dégradé #EEF2FF -> #4F46E5 et affichage compact '0 FP' / '1 FP'."""
     fig = go.Figure()
     if df_matrix.empty:
         apply_aa_layout(
@@ -969,7 +969,7 @@ def build_f1_vs_latency_chart(
     focus_model_ids: set[int] | None = None,
     provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
-    """Graphe 4 : Compromis Score F1 vs Durée moyenne d'exécution (min) : points circulaires & couleurs éditeurs."""
+    """Graphe 4: Compromis Score F1 vs Durée moyenne d'exécution (min): points circulaires & couleurs éditeurs."""
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Score F1 vs Latence moyenne d'inférence", height=490, show_legend=False)
@@ -1056,7 +1056,7 @@ def build_rg08_proofs_chart(
     df_rg08: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 5 : Audit RG-08 : Palette éditoriale douce (vert sauge, bleu-gris, corail doux, ardoise clair)."""
+    """Graphe 5: Audit RG-08: Palette éditoriale douce (vert sauge, bleu-gris, corail doux, ardoise clair)."""
     fig = go.Figure()
     if df_rg08.empty:
         apply_aa_layout(fig, "Détections par modèle et statut de preuve", height=490, show_legend=False)
@@ -1066,7 +1066,7 @@ def build_rg08_proofs_chart(
     model_ids = [_safe_int(mid) for mid in df_rg08["id_modele"]]
     opacities = [_model_opacity(mid, focus_model_ids, 1.0) for mid in df_rg08["id_modele"]]
     custom_rows = [[lbl, mid] for lbl, mid in zip(x_labels, model_ids)]
-    # Trace 0 neutre pour isoler la règle CSS .barlayer .trace:first-child réservée aux 3 bar charts du haut
+    # Trace 0 neutre pour isoler la règle CSS.barlayer.trace:first-child réservée aux 3 bar charts du haut
     fig.add_trace(go.Bar(x=[], y=[], showlegend=False, hoverinfo="skip"))
     stacks = [
         ("VP Confirmée", "vp_confirmees", "#2E7D6B"),
@@ -1105,7 +1105,7 @@ def build_cost_breakdown_chart(
     df_tariffs: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 6A : Structure des coûts API (RG-05) : Palette douce (ardoise, indigo doux, bleu ciel, rose corail)."""
+    """Graphe 6A: Structure des coûts API (RG-05): Palette douce (ardoise, indigo doux, bleu ciel, rose corail)."""
     fig = go.Figure()
     if df_tariffs.empty:
         apply_aa_layout(fig, "Coût cumulé par modèle et type de tokens", height=490, show_legend=False)
@@ -1140,7 +1140,7 @@ def build_cost_breakdown_chart(
     model_ids = [_safe_int(mid) for mid in merged["id_modele"]]
     opacities = [_model_opacity(mid, focus_model_ids, 1.0) for mid in merged["id_modele"]]
     custom_rows = [[lbl, mid] for lbl, mid in zip(x_labels, model_ids)]
-    # Trace 0 neutre pour isoler la règle CSS .barlayer .trace:first-child réservée aux 3 bar charts du haut
+    # Trace 0 neutre pour isoler la règle CSS.barlayer.trace:first-child réservée aux 3 bar charts du haut
     fig.add_trace(go.Bar(x=[], y=[], showlegend=False, hoverinfo="skip"))
     parts = [
         ("Input hors cache (terminées)", "cout_input_usd", "#334155"),
@@ -1180,7 +1180,7 @@ def build_tariff_history_chart(
     focus_model_ids: set[int] | None = None,
     provider_color_map: Mapping[str, str] | None = None,
 ) -> go.Figure:
-    """Graphe 6B : Évolution historique des tarifs appliqués avec couleurs par éditeur."""
+    """Graphe 6B: Évolution historique des tarifs appliqués avec couleurs par éditeur."""
     fig = go.Figure()
     if df_tariffs.empty:
         apply_aa_layout(fig, "Tarifs API au fil des exécutions", height=490, show_legend=False)
@@ -1325,7 +1325,7 @@ def _render_figures_batch_png_bytes(
     height: int,
     scale: int,
 ) -> dict[str, bytes]:
-    """Rend un lot de figures Plotly en PNG HD en 1 seul appel Kaleido Chromium (Opt. 6)."""
+    """Rend un lot de figures Plotly en PNG HD en 1 seul appel Kaleido Chromium."""
     import kaleido
 
     if not hasattr(kaleido, "write_fig_from_object_sync"):
@@ -1373,7 +1373,7 @@ def build_figures_zip_bytes(
     scale: int = 2,
     errors_out: list[str] | None = None,
 ) -> tuple[bytes, list[str]]:
-    """Génère en mémoire une archive ZIP contenant les figures PNG HD valides (rendu batch Kaleido, Opt. 6)."""
+    """Génère en mémoire une archive ZIP contenant les figures PNG HD valides (rendu batch Kaleido)."""
     valid_figures: list[tuple[str, go.Figure]] = [
         (filename, fig)
         for filename, fig in figures

@@ -1,4 +1,4 @@
-"""Application Streamlit Eval-IoT : Interface Évaluateur (PostgreSQL 16 pur)."""
+"""Application Streamlit Eval-IoT: Interface Évaluateur (PostgreSQL 16 pur)."""
 
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ filters: dict[str, object] = {
     "include_failed_cost": False,
 }
 
-# Sidebar : état base (toujours visible) + filtres KPI (uniquement sur la page "kpi")
+# Sidebar: état base (toujours visible) + filtres KPI (uniquement sur la page "kpi")
 with st.sidebar:
     if reconnected_flag:
         if db_ok:
@@ -281,7 +281,7 @@ with st.sidebar:
 if not db_ok:
     st.stop()
 
-# Navigation principale à 5 pages conditionnelles (icônes Google Material Symbols, zéro emoji Unicode)
+# Navigation principale à 5 pages conditionnelles (icônes Google Material Symbols)
 active_page = st.segmented_control(
     "Navigation principale",
     options=list(NAV_PAGES.keys()),

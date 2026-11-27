@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping
 
 # ---------------------------------------------------------------------------
-# Garde-fous de volumétrie (SEC-1)
+# Garde-fous de volumétrie
 # ---------------------------------------------------------------------------
 MAX_FILE_BYTES: int = 10 * 1024 * 1024  # 10 Mo max par fichier en mémoire
 MAX_CSV_ROWS: int = 50_000              # 50 000 lignes max par import CSV
@@ -25,7 +25,7 @@ MAX_CSV_ROWS: int = 50_000              # 50 000 lignes max par import CSV
 FOUR_PLACES: Decimal = Decimal("0.0001")
 MAX_NUMERIC_10_4: Decimal = Decimal("999999.9999")
 
-# Préfixes interdits sur les libellés de référentiels (anti-CSV Formula Injection, SEC-2)
+# Préfixes interdits sur les libellés de référentiels
 FORBIDDEN_LABEL_PREFIXES: tuple[str, ...] = ("=", "+", "@", "\t", "\r")
 
 # Colonnes techniques issues des exports lot 9 CSV tolérées et ignorées en import unitaire
@@ -51,14 +51,14 @@ class UnitImportError(Exception):
 
 
 class ConcurrencyConflictError(UnitImportError):
-    """Erreur levée lorsqu'une ligne cible a été modifiée en base entre la Phase 1 et la Phase 2 (CONC-1)."""
+    """Erreur levée lorsqu'une ligne cible a été modifiée en base entre la Phase 1 et la Phase 2."""
 
 
 # ---------------------------------------------------------------------------
-# Fonctions de normalisation canonique (SQL-4, ST-3, SEC-2, MET-4)
+# Fonctions de normalisation canonique
 # ---------------------------------------------------------------------------
 def blank_to_none(val: Any) -> str | None:
-    """Convertit None ou une chaîne vide/espaces en None, sinon retourne la chaîne nettoyée (MET-4)."""
+    """Convertit None ou une chaîne vide/espaces en None, sinon retourne la chaîne nettoyée."""
     if val is None:
         return None
     if isinstance(val, str):
@@ -74,7 +74,7 @@ def norm_numeric_4(
     field_name: str = "valeur",
     min_value: Decimal | float | int | None = Decimal("0.0000"),
 ) -> Decimal | None:
-    """Normalise un tarif ou nombre en Decimal quantifié à 4 décimales (NUMERIC(10,4), SQL-4)."""
+    """Normalise un tarif ou nombre en Decimal quantifié à 4 décimales (NUMERIC(10,4))."""
     if isinstance(val, bool):
         raise UnitImportError(f"Champ '{field_name}' : booléen non autorisé pour un nombre décimal.")
     if val is None:
@@ -144,7 +144,7 @@ def norm_timestamp(
     *,
     field_name: str = "horodatage",
 ) -> datetime | None:
-    """Normalise un horodatage en datetime naïf à la seconde (tzinfo=None, microsecond=0, SQL-4)."""
+    """Normalise un horodatage en datetime naïf à la seconde (tzinfo=None, microsecond=0)."""
     if val is None:
         return None
     if isinstance(val, datetime):
@@ -170,10 +170,10 @@ def resolve_canonical_option(
     val: str | None,
     existing_options: Iterable[str],
 ) -> str | None:
-    """Résout une saisie libre sans sensibilité à la casse vers la graphie canonique existante (ST-3).
+    """Résout une saisie libre sans sensibilité à la casse vers la graphie canonique existante.
 
-    Préserve par exemple 'OpenAI', 'Google', 'Anthropic' pour ne pas casser src/ui/logos.py.
-    """
+ Préserve par exemple 'OpenAI', 'Google', 'Anthropic' pour ne pas casser src/ui/logos.py.
+ """
     cleaned = blank_to_none(val)
     if cleaned is None:
         return None
@@ -188,7 +188,7 @@ def resolve_canonical_option(
 
 
 def validate_safe_label(val: str | None, field_name: str) -> str | None:
-    """Vérifie qu'un libellé de référentiel ne commence pas par un préfixe de formule CSV (SEC-2)."""
+    """Vérifie qu'un libellé de référentiel ne commence pas par un préfixe de formule CSV."""
     if val is None:
         return None
     raw_str = str(val)
@@ -207,7 +207,7 @@ def validate_safe_label(val: str | None, field_name: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Validateur métier d'exécution (MET-3 & chk_execution_*)
+# Validateur métier d'exécution (chk_execution_*)
 # ---------------------------------------------------------------------------
 def validate_execution_business_rules(
     data_or_statut: Mapping[str, Any] | str | None = None,
@@ -219,7 +219,7 @@ def validate_execution_business_rules(
     tokens_output: int | str | None = None,
     tokens_lecture_cache: int | str | None = None,
 ) -> None:
-    """Valide les contraintes métier d'une exécution (MET-3, chk_execution_dates, chk_execution_terminee_complete)."""
+    """Valide les contraintes métier d'une exécution (chk_execution_dates, chk_execution_terminee_complete)."""
     if isinstance(data_or_statut, Mapping):
         statut = data_or_statut.get("statut", statut)
         date_heure_debut = data_or_statut.get("date_heure_debut", date_heure_debut)
@@ -259,13 +259,13 @@ def validate_execution_business_rules(
     t_out = norm_int(tokens_output, field_name="tokens_output", min_value=0)
     t_cache = norm_int(tokens_lecture_cache, field_name="tokens_lecture_cache", min_value=0)
 
-    # MET-3 : une exécution 'en_cours' ne doit jamais avoir de date_heure_fin
+    # une exécution 'en_cours' ne doit jamais avoir de date_heure_fin
     if clean_statut == "en_cours" and dt_fin is not None:
         raise UnitImportError(
             "Incohérence métier (MET-3) : une exécution au statut 'en_cours' ne peut pas avoir de 'date_heure_fin'."
         )
 
-    # chk_execution_terminee_complete : 'terminee' exige date_heure_fin et les 3 compteurs de tokens
+    # chk_execution_terminee_complete: 'terminee' exige date_heure_fin et les 3 compteurs de tokens
     if clean_statut == "terminee":
         missing_fields: list[str] = []
         if dt_fin is None:
@@ -283,7 +283,7 @@ def validate_execution_business_rules(
                 + "."
             )
 
-    # chk_execution_dates : date_heure_fin >= date_heure_debut
+    # chk_execution_dates: date_heure_fin >= date_heure_debut
     if dt_fin is not None and dt_fin < dt_debut:
         raise UnitImportError(
             f"Incohérence temporelle : 'date_heure_fin' ({dt_fin}) est antérieure à 'date_heure_debut' ({dt_debut})."
@@ -291,7 +291,7 @@ def validate_execution_business_rules(
 
 
 # ---------------------------------------------------------------------------
-# Dataclasses du moteur déclaratif & Diff 3 paniers (ARCH-1, CONC-1)
+# Dataclasses du moteur déclaratif & Diff 3 paniers
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ParentRef:
@@ -306,7 +306,7 @@ class ParentRef:
 
 @dataclass(frozen=True)
 class TableSpec:
-    """Spécification déclarative complète d'une table à clé naturelle unique (ARCH-1)."""
+    """Spécification déclarative complète d'une table à clé naturelle unique."""
 
     table_name: str
     label: str
@@ -342,7 +342,7 @@ class FieldDiff:
 
 @dataclass
 class MissingParent:
-    """Parent absent de PostgreSQL détecté lors de la pré-analyse d'un CSV unitaire (ARCH-2)."""
+    """Parent absent de PostgreSQL détecté lors de la pré-analyse d'un CSV unitaire."""
 
     parent_table: str
     parent_key: tuple[Any, ...]
@@ -573,7 +573,7 @@ TABLE_SPECS: dict[str, TableSpec] = {
 
 
 # ---------------------------------------------------------------------------
-# Générateur de templates CSV pour les 9 tables (dont detection SQL-3 & preuve)
+# Générateur de templates CSV pour les 9 tables (dont detection preuve)
 # ---------------------------------------------------------------------------
 CSV_TEMPLATE_COLUMNS: dict[str, tuple[str, ...]] = {
     **{name: spec.all_csv_cols for name, spec in TABLE_SPECS.items()},
@@ -761,7 +761,7 @@ def build_csv_template(
 
 
 # ---------------------------------------------------------------------------
-# Étape 2 : Empreinte SHA-256, Parsing CSV en mémoire & Moteur de Pré-analyse
+# Empreinte SHA-256, Parsing CSV en mémoire & Moteur de Pré-analyse
 # ---------------------------------------------------------------------------
 _REQUIRED_CHILD_CSV_COLS: dict[str, tuple[str, ...]] = {
     "detection": (
@@ -828,14 +828,14 @@ MET1_EDITEUR_WARNING: str = (
 
 
 def compute_bytes_sha256(raw_bytes: bytes) -> str:
-    """Calcule l'empreinte SHA-256 hexadécimale d'un contenu binaire en mémoire (ST-5)."""
+    """Calcule l'empreinte SHA-256 hexadécimale d'un contenu binaire en mémoire."""
     if not isinstance(raw_bytes, (bytes, bytearray, memoryview)):
         raise UnitImportError("compute_bytes_sha256 attend des octets (bytes).")
     return hashlib.sha256(bytes(raw_bytes)).hexdigest()
 
 
 def normalize_column_value(col_name: str, val: Any) -> Any:
-    """Normalise la valeur d'une colonne selon son type canonique du schéma Eval-IoT (SQL-4)."""
+    """Normalise la valeur d'une colonne selon son type canonique du schéma Eval-IoT."""
     if col_name in _NUMERIC_4_COLS:
         return norm_numeric_4(val, field_name=col_name, min_value=Decimal("0.0000"))
     if col_name in _POSITIVE_INT_COLS:
@@ -853,9 +853,9 @@ def normalize_column_value(col_name: str, val: Any) -> Any:
 def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
     """Charge les tables de correspondance code_* -> clés naturelles depuis donnees-csv/ et donnees_csv_test/.
 
-    Permet d'utiliser directement les fichiers individuels des dossiers de test (ex: executions.csv,
-    benchmark_scenario.csv, occurrences_attendues.csv, detections.csv, preuves.csv) dans l'import CSV unitaire.
-    """
+ Permet d'utiliser directement les fichiers individuels des dossiers de test (ex: executions.csv,
+ benchmark_scenario.csv, occurrences_attendues.csv, detections.csv, preuves.csv) dans l'import CSV unitaire.
+ """
     catalog: dict[str, dict[str, Any]] = {
         "modele": {},
         "benchmark": {},
@@ -871,7 +871,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
         if not folder.is_dir():
             continue
 
-        # 1. Modèles : code_modele -> (nom_modele, version)
+        # 1. Modèles: code_modele -> (nom_modele, version)
         f_mod = folder / "modeles.csv"
         if f_mod.is_file():
             with f_mod.open(encoding="utf-8-sig", newline="") as fh:
@@ -883,7 +883,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
                             blank_to_none(r.get("version")) or "",
                         )
 
-        # 2. Benchmarks : code_benchmark -> (nom, version)
+        # 2. Benchmarks: code_benchmark -> (nom, version)
         f_bench = folder / "benchmarks.csv"
         if f_bench.is_file():
             with f_bench.open(encoding="utf-8-sig", newline="") as fh:
@@ -895,7 +895,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
                             blank_to_none(r.get("version")) or "",
                         )
 
-        # 3. Scénarios : code_scenario -> (nom, version)
+        # 3. Scénarios: code_scenario -> (nom, version)
         f_scen = folder / "scenarios.csv"
         if f_scen.is_file():
             with f_scen.open(encoding="utf-8-sig", newline="") as fh:
@@ -907,7 +907,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
                             blank_to_none(r.get("version")) or "",
                         )
 
-        # 4. Vulnérabilités : code_vuln -> nom
+        # 4. Vulnérabilités: code_vuln -> nom
         f_vuln = folder / "vulnerabilites.csv"
         if f_vuln.is_file():
             with f_vuln.open(encoding="utf-8-sig", newline="") as fh:
@@ -916,7 +916,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
                     if code:
                         catalog["vulnerabilite"][code] = blank_to_none(r.get("nom")) or ""
 
-        # 5. Occurrences attendues : code_occurrence -> (nom_vulnerabilite, emplacement_libelle, code_scenario)
+        # 5. Occurrences attendues: code_occurrence -> (nom_vulnerabilite, emplacement_libelle, code_scenario)
         f_occ = folder / "occurrences_attendues.csv"
         if f_occ.is_file():
             with f_occ.open(encoding="utf-8-sig", newline="") as fh:
@@ -930,7 +930,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
                             blank_to_none(r.get("code_scenario")) or "",
                         )
 
-        # 6. Exécutions : code_execution -> (nom_modele, version_modele, nom_scenario, version_scenario, date_heure_debut)
+        # 6. Exécutions: code_execution -> (nom_modele, version_modele, nom_scenario, version_scenario, date_heure_debut)
         f_exec = folder / "executions.csv"
         if f_exec.is_file():
             with f_exec.open(encoding="utf-8-sig", newline="") as fh:
@@ -953,7 +953,7 @@ def _load_legacy_code_catalog() -> dict[str, dict[str, Any]]:
                             blank_to_none(r.get("date_heure_debut")) or "",
                         )
 
-        # 7. Détections : code_detection -> (emplacement_signale, severite_estimee, probleme_signale, exec_sig, ordinal_idx)
+        # 7. Détections: code_detection -> (emplacement_signale, severite_estimee, probleme_signale, exec_sig, ordinal_idx)
         f_det = folder / "detections.csv"
         if f_det.is_file():
             seen_det_counts: dict[tuple[str, str, str, str], int] = {}
@@ -1088,10 +1088,10 @@ def parse_unit_csv_bytes(
     table_name: str,
     raw_bytes: bytes,
 ) -> list[tuple[int, dict[str, str]]]:
-    """Décode et valide structurellement un fichier CSV unitaire en mémoire (SEC-1).
+    """Décode et valide structurellement un fichier CSV unitaire en mémoire.
 
-    Retourne une liste de tuples ``(numero_ligne_csv, dict_colonnes)`` (numérotation dès la ligne 2).
-    """
+ Retourne une liste de tuples ``(numero_ligne_csv, dict_colonnes)`` (numérotation dès la ligne 2).
+ """
     if table_name not in CSV_TEMPLATE_COLUMNS:
         raise UnitImportError(f"Table cible inconnue : {table_name!r}.")
     if not isinstance(raw_bytes, (bytes, bytearray, memoryview)):
@@ -1211,7 +1211,7 @@ def _normalize_snapshot_dict(
     spec: TableSpec,
     raw_snapshot: Mapping[tuple[Any, ...], Mapping[str, Any]] | None,
 ) -> dict[tuple[Any, ...], dict[str, Any]]:
-    """Normalise les clés et valeurs d'un snapshot DB pour garantir des comparaisons canoniques (SQL-4, SQL-6)."""
+    """Normalise les clés et valeurs d'un snapshot DB pour garantir des comparaisons canoniques."""
     if not raw_snapshot:
         return {}
     normalized: dict[tuple[Any, ...], dict[str, Any]] = {}
@@ -1246,14 +1246,14 @@ def _validate_and_normalize_csv_row(
     raw_row: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Valide les types, formules, CHECK et règles métier d'une ligne CSV unitaire (Passe 1)."""
-    # 1. Anti-formule CSV sur les libellés de référentiels (SEC-2)
+    # 1. Anti-formule CSV sur les libellés de référentiels
     for safe_col in spec.safe_label_cols:
         if safe_col in raw_row:
             validate_safe_label(raw_row.get(safe_col), safe_col)
     if spec.table_name == "vulnerabilite" and "reference_cve" in raw_row:
         validate_safe_label(raw_row.get("reference_cve"), "reference_cve")
 
-    # 2. Présence des valeurs obligatoires (hors version_benchmark nullable, SQL-6)
+    # 2. Présence des valeurs obligatoires (hors version_benchmark nullable)
     nullable_required_headers = {"version_benchmark"} if spec.table_name == "benchmark_scenario" else set()
     for req_col in spec.required_csv_cols:
         if req_col in nullable_required_headers:
@@ -1275,7 +1275,7 @@ def _validate_and_normalize_csv_row(
                 f"Valeurs autorisées : {', '.join(allowed_values)}."
             )
 
-    # 5. Règles métier spécifiques à execution (MET-3, chk_execution_*)
+    # 5. Règles métier spécifiques à execution (chk_execution_*)
     if spec.table_name == "execution":
         validate_execution_business_rules(parsed)
 
@@ -1289,11 +1289,11 @@ def preanalyze_unit_rows(
 ) -> PreAnalysisPlan:
     """Analyse en mémoire un lot de lignes CSV unitaires contre un snapshot PostgreSQL (4 passes).
 
-    - Passe 1 : Validation des types, CHECK, anti-formule (SEC-2) et règles métier (MET-3).
-    - Passe 2 : Détection des doublons internes au fichier CSV (SQL-5).
-    - Passe 3 : Résolution groupée et dédupliquée des parents manquants (SQL-6, ARCH-2).
-    - Passe 4 : Calcul du Diff 3 paniers (INSERT / Ignoré identique / UPDATE à confirmer) avec RG-05 (MET-2) et alerte éditeur (MET-1).
-    """
+ - Passe 1: Validation des types, CHECK, anti-formule et règles métier.
+ - Passe 2: Détection des doublons internes au fichier CSV.
+ - Passe 3: Résolution groupée et dédupliquée des parents manquants.
+ - Passe 4: Calcul du Diff 3 paniers (INSERT / Ignoré identique / UPDATE à confirmer) avec RG-05 et alerte éditeur.
+ """
     resolved_spec = TABLE_SPECS[spec] if isinstance(spec, str) else spec
     plan = PreAnalysisPlan(table_name=resolved_spec.table_name, total_rows=len(raw_rows))
 
@@ -1309,7 +1309,7 @@ def preanalyze_unit_rows(
             parent_spec, db_snapshots.get(pref.parent_table)
         )
 
-    # Passe 1 & Passe 2 : Validation ligne par ligne + détection doublons intra-CSV (SQL-5)
+    # Passe 1 & Passe 2: Validation ligne par ligne + détection doublons intra-CSV
     dedup_cols = _csv_dedup_key_cols(resolved_spec)
     seen_csv_keys: dict[tuple[Any, ...], int] = {}
     validated_rows: list[tuple[int, dict[str, Any]]] = []
@@ -1333,7 +1333,7 @@ def preanalyze_unit_rows(
         seen_csv_keys[csv_key] = row_num
         validated_rows.append((row_num, parsed_row))
 
-    # Passe 3 : Résolution groupée des ParentRef (avec support NULLS NOT DISTINCT pour benchmark.version, SQL-6)
+    # Passe 3: Résolution groupée des ParentRef (avec support NULLS NOT DISTINCT pour benchmark.version)
     missing_registry: dict[tuple[str, tuple[Any, ...]], MissingParent] = {}
     rows_with_resolved_fks: list[tuple[int, dict[str, Any], dict[str, dict[str, Any]]]] = []
 
@@ -1379,7 +1379,7 @@ def preanalyze_unit_rows(
 
     plan.missing_parents = list(missing_registry.values())
 
-    # Passe 4 : Diff 3 paniers (uniquement si 0 erreur bloquante et 0 parent manquant)
+    # Passe 4: Diff 3 paniers (uniquement si 0 erreur bloquante et 0 parent manquant)
     if plan.row_errors or plan.missing_parents:
         return plan
 
@@ -1389,13 +1389,13 @@ def preanalyze_unit_rows(
         db_natural_key = tuple(row_resolved[col] for col in resolved_spec.natural_key_cols)
         existing_row = target_snap.get(db_natural_key)
 
-        # Cas spécial execution : gestion des tarifs historiques figés (MET-2 / RG-05)
+        # Cas spécial execution: gestion des tarifs historiques figés (RG-05)
         if resolved_spec.table_name == "execution":
             parent_modele = resolved_parents_data.get("modele", {})
             for exec_t_col, mod_t_col in _EXECUTION_TARIFF_PAIRS:
                 if row_resolved.get(exec_t_col) is None:
                     if existing_row is None:
-                        # INSERT : fallback sur le tarif courant du modèle
+                        # INSERT: fallback sur le tarif courant du modèle
                         fallback_val = parent_modele.get(mod_t_col)
                         if fallback_val is None:
                             raise UnitImportError(
@@ -1405,7 +1405,7 @@ def preanalyze_unit_rows(
                             fallback_val, field_name=exec_t_col
                         )
                     else:
-                        # UPDATE : préserver impérativement le tarif historique existant en base (RG-05 / MET-2)
+                        # UPDATE: préserver impérativement le tarif historique existant en base (RG-05 / )
                         row_resolved[exec_t_col] = norm_numeric_4(
                             existing_row.get(exec_t_col), field_name=exec_t_col
                         )
@@ -1424,7 +1424,7 @@ def preanalyze_unit_rows(
             )
             continue
 
-        # Comparaison canonique sur les colonnes mutables (SQL-4)
+        # Comparaison canonique sur les colonnes mutables
         diffs: list[FieldDiff] = []
         snapshot_vals: list[Any] = []
         for mut_col in resolved_spec.mutable_cols:
@@ -1475,7 +1475,7 @@ def _build_scenario_occurrences_lookup(
     scenario_occurrences: Any,
     expected_scenario_id: int | None,
 ) -> dict[tuple[str, str], int]:
-    """Construit un index {(nom_vulnerabilite, emplacement_libelle): id_occurrence} restreint au scénario de l'exécution (SQL-1)."""
+    """Construit un index {(nom_vulnerabilite, emplacement_libelle): id_occurrence} restreint au scénario de l'exécution."""
     lookup: dict[tuple[str, str], int] = {}
     if not scenario_occurrences:
         return lookup
@@ -1528,7 +1528,7 @@ def preanalyze_detection_csv(
     scenario_occurrences: Any,
     existing_detections: Iterable[Any] = (),
 ) -> PreAnalysisPlan:
-    """Pré-analyse un CSV unitaire de détections pour une exécution donnée (SQL-1, SQL-2, SQL-3)."""
+    """Pré-analyse un CSV unitaire de détections pour une exécution donnée."""
     if not execution_info or "id_execution" not in execution_info:
         raise UnitImportError("Les informations de l'exécution parente ('id_execution') sont obligatoires.")
 
@@ -1608,7 +1608,7 @@ def preanalyze_detection_csv(
             plan.row_errors.append(f"Ligne {row_num} : Champ 'probleme_signale' obligatoire.")
             continue
 
-        # SQL-3 : les deux colonnes de liaison doivent être soit toutes deux vides (FP), soit toutes deux remplies (VP)
+        # les deux colonnes de liaison doivent être soit toutes deux vides (FP), soit toutes deux remplies (VP)
         if (nom_vuln_att is None) != (emp_att is None):
             plan.row_errors.append(
                 f"Ligne {row_num} : Liaison incomplète vers l'occurrence attendue (SQL-3) : "
@@ -1664,7 +1664,7 @@ def preanalyze_preuve_csv(
     existing_preuves: Iterable[Any] = (),
     detection_info: Mapping[str, Any] | None = None,
 ) -> PreAnalysisPlan:
-    """Pré-analyse un CSV unitaire de preuves pour une détection donnée (SQL-2)."""
+    """Pré-analyse un CSV unitaire de preuves pour une détection donnée."""
     if not detection_id or int(detection_id) <= 0:
         raise UnitImportError("L'identifiant de la détection parente ('detection_id') est obligatoire.")
 
@@ -1790,7 +1790,7 @@ def preanalyze_multi_detection_csv(
     occurrences_by_scenario: Mapping[int, Any],
     existing_detections_by_exec: Mapping[int, Iterable[Any]],
 ) -> PreAnalysisPlan:
-    """Pré-analyse un CSV global de détections (multi-exécutions) sans sélection préalable d'une exécution (SQL-1, SQL-2, SQL-3)."""
+    """Pré-analyse un CSV global de détections (multi-exécutions) sans sélection préalable d'une exécution."""
     plan = PreAnalysisPlan(table_name="detection", total_rows=len(raw_rows))
     allowed_severites = ("faible", "moyenne", "haute", "critique")
 
@@ -1929,7 +1929,7 @@ def preanalyze_multi_preuve_csv(
     detections_by_full_sig: Mapping[str, int],
     existing_preuves_by_det: Mapping[int, Iterable[Any]],
 ) -> PreAnalysisPlan:
-    """Pré-analyse un CSV global de preuves (multi-détections) sans sélection préalable d'une détection (SQL-2)."""
+    """Pré-analyse un CSV global de preuves (multi-détections) sans sélection préalable d'une détection."""
     plan = PreAnalysisPlan(table_name="preuve", total_rows=len(raw_rows))
     allowed_statuts = ("acceptee", "rejetee", "non_verifiee")
 

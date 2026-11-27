@@ -69,7 +69,7 @@ def fetch_db_counts() -> dict[str, int]:
 @register_table_cache(("benchmark", "modele", "scenario", "benchmark_scenario"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_filter_options() -> dict[str, pd.DataFrame]:
-    """Charge les listes de référence pour les filtres en 1 seule connexion poolée (Opt. 1)."""
+    """Charge les listes de référence pour les filtres en 1 seule connexion poolée."""
     return query_dfs(
         {
             "benchmarks": """
@@ -100,7 +100,7 @@ def fetch_filter_options() -> dict[str, pd.DataFrame]:
 
 
 def compute_summary_kpis_from_exec_df(df_exec: pd.DataFrame) -> dict[str, Any]:
-    """Calcule les KPI synthétiques en mémoire depuis df_exec (équivalent exact de fetch_summary_kpis, Opt. 6)."""
+    """Calcule les KPI synthétiques en mémoire depuis df_exec (équivalent exact de fetch_summary_kpis)."""
     if df_exec is None or df_exec.empty:
         return {
             "nb_terminees": 0,

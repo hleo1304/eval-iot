@@ -1,4 +1,4 @@
-"""Onglet 1 (par défaut) : Dashboard KPI & Visualisations Artificial Analysis (Logos SVG transparents & Leaderboard compact)."""
+"""Onglet 1 (par défaut): Dashboard KPI & Visualisations Artificial Analysis (Logos SVG transparents & Leaderboard compact)."""
 
 from __future__ import annotations
 
@@ -412,7 +412,7 @@ def _build_leaderboard_latex(lb_view: pd.DataFrame, benchmark_label: str = "Tous
 
 
 def _build_scenario_matrix_latex(matrix_table_df: pd.DataFrame) -> str:
-    """Génère le tableau LaTeX booktabs de la Matrice détaillée Modèle x Scénario : Score F1."""
+    """Génère le tableau LaTeX booktabs de la Matrice détaillée Modèle x Scénario: Score F1."""
     scen_cols = [c for c in matrix_table_df.columns if c not in ("Logo", "Modèle")]
     has_finished_data = False
     if not matrix_table_df.empty and scen_cols:
@@ -583,14 +583,14 @@ _SUPPORTS_DEFERRED_DOWNLOAD = "callable" in (st.download_button.__doc__ or "").l
 
 
 def _on_toggle_focus_zoom() -> None:
-    """Bascule le mode Focus voisins en 1 seul rerun Streamlit (Opt. 6)."""
+    """Bascule le mode Focus voisins en 1 seul rerun Streamlit."""
     st.session_state["focus_zoom_neighbors"] = not bool(
         st.session_state.get("focus_zoom_neighbors", False)
     )
 
 
 def _on_reset_focus_banner() -> None:
-    """Réinitialise le Focus comparatif en 1 seul rerun Streamlit (Opt. 6)."""
+    """Réinitialise le Focus comparatif en 1 seul rerun Streamlit."""
     st.session_state["focus_zoom_neighbors"] = False
     st.session_state["_reset_focus_only"] = True
 
@@ -605,7 +605,7 @@ def _render_pareto_chart_fragment(
     focus_set: set[int] | None,
     provider_color_map: Mapping[str, str],
 ) -> None:
-    """Isole le toggle Échelle logarithmique (Coût X) et le graphique Pareto : basculer l'axe X ne met à jour que ce graphe."""
+    """Isole le toggle Échelle logarithmique (Coût X) et le graphique Pareto: basculer l'axe X ne met à jour que ce graphe."""
     log_x = st.toggle(
         "Échelle logarithmique (Coût X)",
         value=True,
@@ -647,7 +647,7 @@ def _render_exports_fragment(
     df_exec: pd.DataFrame,
     benchmark_label: str,
 ) -> None:
-    """Isole la section Exports & Ressources (ZIP PNG batch Kaleido + LaTeX différé) dans un @st.fragment (Opt. 6)."""
+    """Isole la section Exports & Ressources (ZIP PNG batch Kaleido + LaTeX différé) dans un @st.fragment."""
     with st.expander("Exports & Ressources (PNG & LaTeX)", expanded=False):
         ex_c1, ex_c2 = st.columns(2)
         with ex_c1:
@@ -761,7 +761,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         difficultes=difficultes,
         id_scenarios=id_scenarios,
     )
-    # Opt. 6 : agrégation synthétique calculée en mémoire depuis df_exec (évite 1 requête SQL redondante)
+    # agrégation synthétique calculée en mémoire depuis df_exec (évite 1 requête SQL redondante)
     summary = compute_summary_kpis_from_exec_df(df_exec)
 
     if df_bench_all.empty or df_bench_all["nb_executions_terminees"].fillna(0).sum() == 0:
@@ -1066,7 +1066,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         st.session_state.pop("_kpi_latest_fig_pareto", None)
 
     if not focus_has_zero_exec:
-        # 4. Analyses détaillées : Frontière de Pareto, Précision/Rappel/F1, Heatmap Scénarios & Latence
+        # 4. Analyses détaillées: Frontière de Pareto, Précision/Rappel/F1, Heatmap Scénarios & Latence
         render_section_title("Analyses détaillées & Frontière de Pareto", icon="sliders")
         df_rg08_all = fetch_detection_rg08_breakdown(
             id_benchmark=id_benchmark,
@@ -1075,7 +1075,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             difficultes=difficultes,
             id_scenarios=id_scenarios,
         )
-        # Opt. 6 : ne pas requêter l'historique tarifaire API lorsque le filtre est sur 'local'
+        # ne pas requêter l'historique tarifaire API lorsque le filtre est sur 'local'
         df_tariffs_all = (
             fetch_tariff_history_series(id_modeles=None)
             if mode_utilisation != "local"
@@ -1096,7 +1096,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             else:
                 latency_2d_ids = prf1_ids = set(focus_set)
 
-            # Heatmap : voisins selon le score F1 moyen sur les scénarios actifs
+            # Heatmap: voisins selon le score F1 moyen sur les scénarios actifs
             if not df_matrix_all.empty:
                 m_avg = df_matrix_all.copy()
                 m_avg["f1_score"] = pd.to_numeric(m_avg["f1_score"], errors="coerce")
@@ -1105,10 +1105,10 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             else:
                 heatmap_ids = set(focus_set)
 
-            # RG-08 : voisins selon le volume brut total de détections
+            # RG-08: voisins selon le volume brut total de détections
             rg08_ids = _select_chart_neighbors_1d(df_rg08_all, focus_set, "total_brut", ascending=False)
 
-            # Coûts API RG-05 : voisins selon le budget cumulé
+            # Coûts API RG-05: voisins selon le budget cumulé
             if not df_tariffs_all.empty:
                 t_work = df_tariffs_all.copy()
                 t_work["cout_total_usd"] = pd.to_numeric(t_work["cout_total_usd"], errors="coerce").fillna(0.0)
@@ -1285,7 +1285,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         "« N/A » indique un scénario sécurisé sans faille attendue."
     )
 
-    # 7. Boutons d'export discrets tout en bas de la page (isolés en @st.fragment, Opt. 6)
+    # 7. Boutons d'export discrets tout en bas de la page (isolés en @st.fragment)
     _render_exports_fragment(
         export_figs_before_pareto=[
             ("fig_top_f1.png", fig_top_f1),

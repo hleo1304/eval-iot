@@ -1,4 +1,4 @@
-"""Onglet Suppression de données : sélection libre, aperçu d'impact et confirmation sécurisée."""
+"""Onglet Suppression de données: sélection libre, aperçu d'impact et confirmation sécurisée."""
 
 from __future__ import annotations
 

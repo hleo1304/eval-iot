@@ -1,4 +1,4 @@
-"""Onglet 2 : Ajout et import de données (formulaires manuels et imports CSV)."""
+"""Onglet 2: Ajout et import de données (formulaires manuels et imports CSV)."""
 
 from __future__ import annotations
 
@@ -249,14 +249,14 @@ def _render_unit_mode() -> None:
 
 
 def render_tab_import() -> None:
-    """Affiche l'onglet 'Ajout de données' avec ses 3 modes globaux."""
+    """Affiche l'onglet 'Ajout de données' avec ses 2 modes globaux."""
     render_section_title("Ajout et import de données", icon="database")
 
     if "import_top_mode" not in st.session_state:
         st.session_state["import_top_mode"] = "unit"
 
     current_mode = st.session_state["import_top_mode"]
-    m_c1, m_c2, m_c3 = st.columns(3)
+    m_c1, m_c2 = st.columns(2)
     with m_c1:
         if st.button(
             ":material/layers: Mode 1 : Table par table",
@@ -275,13 +275,6 @@ def render_tab_import() -> None:
         ):
             st.session_state["import_top_mode"] = "bundle9"
             st.rerun()
-    with m_c3:
-        st.button(
-            ":material/construction: Mode 3 : Import YAML (Bientôt)",
-            disabled=True,
-            key="btn_top_mode_yaml_disabled",
-            width="stretch",
-        )
 
     if current_mode == "bundle9":
         _render_bundle_9_csv_mode()
