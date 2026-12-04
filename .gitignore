@@ -7,7 +7,6 @@
 .env.*
 .streamlit/secrets.toml
 GUIDE_GROUPE.txt
-docs_internes/
 donnees_csv_audit_test/
 tests/
 Presentation/
@@ -30,7 +29,3 @@ postgres_data/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Outils / Agents IA
-.agents/
-skills-lock.json
