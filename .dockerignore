@@ -1,0 +1,35 @@
+# Environnements Python & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Git & documentation interne / soutenance
+.git/
+.gitignore
+Presentation/
+docs_internes/
+GUIDE_GROUPE.txt
+Rapport Latex.tex
+figures/
+
+# Données confidentielles & secrets locaux
+*.csv
+*.CSV
+donnees_csv_audit_test/
+donnees_csv_test/
+.env
+.env.*
+.streamlit/secrets.toml
+
+# Données persistantes Docker & tests
+postgres_data/
+tests/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

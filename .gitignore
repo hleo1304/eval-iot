@@ -10,6 +10,7 @@ GUIDE_GROUPE.txt
 docs_internes/
 donnees_csv_audit_test/
 tests/
+Presentation/
 
 # Environnements virtuels Python
 .venv/
