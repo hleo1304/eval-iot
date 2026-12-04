@@ -6,7 +6,7 @@ import streamlit as st
 
 from src.db import check_db_health, reset_db_connection_and_caches
 from src.queries import fetch_db_counts, fetch_filter_options
-from src.ui.logos import get_lucide_svg
+from src.ui.logos import get_app_logo_svg
 from src.ui.theme import inject_aa_theme, render_sidebar_heading, render_toggle_with_help
 from src.views.tab_audit import render_tab_audit
 from src.views.tab_delete import render_tab_delete
@@ -24,7 +24,7 @@ NAV_PAGES: dict[str, str] = {
 
 st.set_page_config(
     page_title="Eval-IoT | Évaluation de modèles IA",
-    page_icon=":material/shield_lock:",
+    page_icon=get_app_logo_svg(size=32),
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -67,8 +67,8 @@ def _on_sidebar_reconnect_db() -> None:
 db_ok, db_msg, _ = check_db_health()
 reconnected_flag = bool(st.session_state.pop("_db_reconnected_toast", False))
 
-# En-tête éditorial épuré (sans badge base de données redondant)
-hero_icon = get_lucide_svg("shield", size=22, color="#4F46E5")
+# En-tête éditorial épuré avec le même logo bouclier + cadenas que le favicon
+hero_icon = get_app_logo_svg(size=28)
 st.markdown(
     f"""
     <div class="aa-hero">

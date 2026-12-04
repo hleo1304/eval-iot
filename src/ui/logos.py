@@ -165,3 +165,19 @@ def get_lucide_svg(name: str, size: int = 16, color: str = "currentColor") -> st
     """Retourne une icône vectorielle monochrome Lucide (stroke-width=1.75)."""
     template = _LUCIDE_SVGS.get(name, _LUCIDE_SVGS["bar_chart"])
     return template.format(size=size, color=color)
+
+
+_APP_LOGO_SVG_TEMPLATE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none">'
+    '<path d="M12 2.2 4.5 5.3v5.9c0 5.1 3.2 9.7 7.5 11.1 4.3-1.4 7.5-6 7.5-11.1V5.3L12 2.2z" '
+    'fill="#EEF2FF" stroke="#4F46E5" stroke-width="2" stroke-linejoin="round"/>'
+    '<path d="M9.5 11V9.3a2.5 2.5 0 0 1 5 0V11" stroke="#4F46E5" stroke-width="1.8" stroke-linecap="round"/>'
+    '<rect x="8.2" y="11" width="7.6" height="5.6" rx="1.4" fill="#4F46E5"/>'
+    '<circle cx="12" cy="13.8" r="0.95" fill="#FFFFFF"/>'
+    "</svg>"
+)
+
+
+def get_app_logo_svg(size: int = 24) -> str:
+    """Retourne le logo officiel Eval-IoT (bouclier + cadenas indigo #4F46E5) pour favicon et en-tête."""
+    return _APP_LOGO_SVG_TEMPLATE.format(size=size)
