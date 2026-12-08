@@ -1842,7 +1842,7 @@ def preanalyze_multi_detection_csv(
         exec_info = executions_by_sig.get(exec_sig)
         if exec_info is None:
             plan.row_errors.append(
-                f"Ligne {row_num} : Exécution parente ({exec_sig.replace('|', ' · ')}) introuvable en base. "
+                f"Ligne {row_num} : Exécution parente ({exec_sig.replace('|', ' - ')}) introuvable en base. "
                 "Importez d'abord la table '7. Exécution'."
             )
             continue
@@ -1989,7 +1989,7 @@ def preanalyze_multi_preuve_csv(
 
             if id_detection is None:
                 plan.row_errors.append(
-                    f"Ligne {row_num} : Détection parente introuvable en base pour ({full_sig.replace('|', ' · ')}). "
+                    f"Ligne {row_num} : Détection parente introuvable en base pour ({full_sig.replace('|', ' - ')}). "
                     "Importez d'abord la table '8. Détection'."
                 )
                 continue

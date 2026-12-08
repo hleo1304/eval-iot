@@ -626,7 +626,7 @@ def build_pareto_f1_cost_chart(
         y=99.5,
         xref="x",
         yref="y",
-        text="<b>Quadrant optimal</b> (F1 élevé · coût maîtrisé)",
+        text="<b>Quadrant optimal</b> (F1 élevé, coût maîtrisé)",
         showarrow=False,
         xanchor="left",
         yanchor="top",
@@ -696,7 +696,7 @@ def build_pareto_f1_cost_chart(
                     "<b>%{customdata[0]}</b> (%{customdata[1]})<br>"
                     "Score F1 : <b>%{y:.1f}%</b><br>"
                     "Coût réel : <b>$%{customdata[2]:.4f}</b><br>"
-                    "Précision : %{customdata[3]:.1%} · Rappel : %{customdata[4]:.1%}<br>"
+                    "Précision : %{customdata[3]:.1%} | Rappel : %{customdata[4]:.1%}<br>"
                     "Exécutions terminées : %{customdata[5]}<extra></extra>"
                 ),
             )
@@ -878,7 +878,7 @@ def build_scenario_heatmap_chart(
                 cell_txt = f"{fp_n} FP"
                 h_row.append(
                     f"<b>{m_lbl}</b><br>{s_lbl} (Scénario de contrôle sain)<br>"
-                    f"Faux Positifs : <b>{fp_n} FP</b> · Rappel : NULL"
+                    f"Faux Positifs : <b>{fp_n} FP</b> | Rappel : NULL"
                 )
             else:
                 f1_pct = _safe_float(rec["f1_score"]) * 100.0
@@ -890,7 +890,7 @@ def build_scenario_heatmap_chart(
                 h_row.append(
                     f"<b>{m_lbl}</b><br>{s_lbl} ({rec['difficulte']})<br>"
                     f"Score F1 : <b>{f1_pct:.1f}%</b><br>"
-                    f"VP={vp_n} · FP={fp_n} · FN={fn_n}"
+                    f"VP={vp_n} | FP={fp_n} | FN={fn_n}"
                 )
             effective_z = float(z_val) if is_focused else float(z_val) * 0.28
             z_row.append(effective_z)
@@ -1240,7 +1240,7 @@ def build_tariff_history_chart(
                     f"<b>{modele_label}</b> ({ed_str})<br>"
                     "Date : %{x}<br>"
                     "Tarif Input : <b>$%{y:.4f}</b>/1M<br>"
-                    "Tarif Output : $%{customdata[0]:.4f}/1M · Cache : $%{customdata[1]:.4f}/1M<extra></extra>"
+                    "Tarif Output : $%{customdata[0]:.4f}/1M | Cache : $%{customdata[1]:.4f}/1M<extra></extra>"
                 ),
             )
         )

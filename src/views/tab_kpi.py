@@ -841,7 +841,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
             )
 
         if len(focus_cards) == 1:
-            rank_badge_str = f"Rang {focus_cards[0]['rank']} · {focus_cards[0]['label']}"
+            rank_badge_str = f"Rang {focus_cards[0]['rank']} - {focus_cards[0]['label']}"
         else:
             rank_badge_str = f"Focus ({len(focus_set)} modèles)"
 
@@ -881,7 +881,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         render_kpi_card(
             "Score F1 (Focus)" if focus_set else "Score F1 global",
             _fmt_pct(summary.get("f1_global"), empty="N/A"),
-            subtitle=f"{nb_term} terminée(s) · {nb_run} en cours",
+            subtitle=f"{nb_term} terminée(s) | {nb_run} en cours",
             badge=rank_badge_str,
             badge_tone="purple",
         )
@@ -889,7 +889,7 @@ def render_tab_kpi(filters: dict[str, Any]) -> None:
         render_kpi_card(
             "Précision",
             _fmt_pct(summary.get("precision_globale"), empty="N/A"),
-            subtitle=f"VP={int(summary.get('total_vp') or 0)} · FP={int(summary.get('total_fp') or 0)}",
+            subtitle=f"VP={int(summary.get('total_vp') or 0)} | FP={int(summary.get('total_fp') or 0)}",
             badge="VP / (VP + FP)",
             badge_tone="mint",
         )

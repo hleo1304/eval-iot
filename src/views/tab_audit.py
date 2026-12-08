@@ -106,7 +106,7 @@ def render_tab_audit() -> None:
         )
         return (
             f"{dt_short} | #{_safe_int(row['id_execution'])} | {row['modele_label']} "
-            f"[{row['statut']}] | {scen_short} ({f1_txt} · {_safe_int(row['nb_detections_totales'])} dét.)"
+            f"[{row['statut']}] | {scen_short} ({f1_txt}, {_safe_int(row['nb_detections_totales'])} dét.)"
         )
 
     exec_options = {_safe_int(r["id_execution"]): _exec_label(r) for _, r in filtered.iterrows()}
@@ -129,7 +129,7 @@ def render_tab_audit() -> None:
         <div class="aa-focus-strip" style="margin-top:0.2rem;">
             {logo_html}
             <span style="font-weight:700;font-size:0.9rem;color:#18181B;">
-                Exécution #{_safe_int(exec_row['id_execution'])} · {html.escape(str(exec_row['modele_label']))}
+                Exécution #{_safe_int(exec_row['id_execution'])} - {html.escape(str(exec_row['modele_label']))}
             </span>
             <span style="color:#52525B;font-size:0.84rem;">
                 ({html.escape(str(exec_row['editeur']))}) - Scénario : <b>{html.escape(str(exec_row['scenario_label']))}</b> [{html.escape(str(exec_row['difficulte']))}]
@@ -176,7 +176,7 @@ def render_tab_audit() -> None:
     for _, o_row in df_occs_scen.iterrows():
         oid = _safe_int(o_row["id_occurrence"])
         occ_id_to_label_scen[oid] = (
-            f"#{oid} · {o_row['emplacement_libelle']} - {o_row['vuln_nom']} ({o_row['severite']})"
+            f"#{oid} - {o_row['emplacement_libelle']} - {o_row['vuln_nom']} ({o_row['severite']})"
         )
 
     if df_dets.empty:
@@ -192,7 +192,7 @@ def render_tab_audit() -> None:
                 oid = _safe_int(occ_val)
                 occ_str = occ_id_to_label_scen.get(
                     oid,
-                    f"#{oid} · {r.get('emplacement_attendu') or ''} - {r.get('vulnerabilite_attendue') or ''}",
+                    f"#{oid} - {r.get('emplacement_attendu') or ''} - {r.get('vulnerabilite_attendue') or ''}",
                 )
             else:
                 occ_str = FP_LABEL
@@ -229,7 +229,7 @@ def render_tab_audit() -> None:
                 oid = _safe_int(o_row["id_occurrence"])
                 prefix = f"[S:{o_row['scenario_label']}] " if demo_trigger else ""
                 occ_choices_map[oid] = (
-                    f"#{oid} · {prefix}{o_row['emplacement_libelle']} - {o_row['vuln_nom']} ({o_row['severite']})"
+                    f"#{oid} - {prefix}{o_row['emplacement_libelle']} - {o_row['vuln_nom']} ({o_row['severite']})"
                 )
 
             det_choices_map = {

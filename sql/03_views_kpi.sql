@@ -1,5 +1,5 @@
 -- ============================================================================
--- Eval-IoT — Phase 1 : Vues SQL analytiques & KPI (RG-04, RG-05, RG-06, RG-08)
+-- Eval-IoT - Phase 1 : Vues SQL analytiques & KPI (RG-04, RG-05, RG-06, RG-08)
 -- ============================================================================
 
 -- 1. v_detection_details : Détections qualifiées (VP/FP) et statut de confirmation (RG-08)

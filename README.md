@@ -1,4 +1,4 @@
-# Eval-IoT — Base de données et interface d'évaluation de modèles IA (Cybersécurité IoT)
+# Eval-IoT : Base de données et interface d'évaluation de modèles IA (Cybersécurité IoT)
 
 Application **Streamlit** adossée à **PostgreSQL 16** permettant de centraliser, auditer et comparer les performances (précision, rappel, score F1), les temps d'inférence, les coûts API (tokens d'entrée hors cache, sortie et lecture de cache) et les preuves de validation de modèles IA sur des scénarios d'attaque IoT.
 

@@ -393,7 +393,7 @@ def _render_pending_update_confirmation(
     extra_bench_ids: list[int] = pending_data.get("extra_benchmark_ids", [])
 
     with st.container(border=True):
-        key_txt = " · ".join(_format_diff_val(v) for v in plan.natural_key)
+        key_txt = " - ".join(_format_diff_val(v) for v in plan.natural_key)
         st.markdown(f"**Enregistrement existant détecté ({table_label})** : `{key_txt}`")
         for w in plan.warnings:
             st.warning(w)

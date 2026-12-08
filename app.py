@@ -127,7 +127,7 @@ with st.sidebar:
         c_f.metric("Preuves", counts.get("preuves", 0))
     else:
         st.button(
-            "Base non prête · Reconnecter",
+            "Base non prête - Reconnecter",
             key="sidebar_reconnect_db_btn_err",
             width="stretch",
             on_click=_on_sidebar_reconnect_db,

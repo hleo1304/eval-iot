@@ -1,5 +1,5 @@
 -- ============================================================================
--- Eval-IoT — Phase 1 : Schéma relationnel PostgreSQL 16 (9 tables en 3FN)
+-- Eval-IoT - Phase 1 : Schéma relationnel PostgreSQL 16 (9 tables en 3FN)
 -- Exécution automatique par Docker (/docker-entrypoint-initdb.d) et sur Neon.
 -- ============================================================================
 

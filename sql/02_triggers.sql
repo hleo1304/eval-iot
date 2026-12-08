@@ -1,5 +1,5 @@
 -- ============================================================================
--- Eval-IoT — Phase 1 : Trigger PL/pgSQL d'intégrité métier (« anti-piège en diamant »)
+-- Eval-IoT - Phase 1 : Trigger PL/pgSQL d'intégrité métier (« anti-piège en diamant »)
 -- ============================================================================
 -- Le schéma forme un cycle : SCENARIO -> EXECUTION -> DETECTION -> OCCURRENCE_ATTENDUE -> SCENARIO.
 -- Ce trigger garantit qu'une détection rattachée à une occurrence attendue (VP)

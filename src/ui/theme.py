@@ -1064,7 +1064,7 @@ def render_badge(text: str, tone: str = "neutral") -> str:
     )
 
 
-def render_sync_badge(label: str = "Base Neon synchronisée • PostgreSQL 16") -> None:
+def render_sync_badge(label: str = "Base Neon synchronisée - PostgreSQL 16") -> None:
     """Affiche le badge de synchronisation PostgreSQL 16 dans la sidebar (sans URL brute)."""
     st.markdown(
         f"""

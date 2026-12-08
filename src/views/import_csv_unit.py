@@ -79,7 +79,7 @@ def _format_val(val: Any) -> str:
 
 
 def _format_natural_key(key_tuple: tuple[Any, ...]) -> str:
-    return " · ".join(_format_val(v) for v in key_tuple)
+    return " - ".join(_format_val(v) for v in key_tuple)
 
 
 def _missing_parent_md5(parent_table: str, parent_key: tuple[Any, ...]) -> str:
@@ -309,7 +309,7 @@ def _render_unique_table_diff_and_commit(
         return
 
     if st.button(
-        f":material/cloud_upload: Confirmer l'import ({len(plan.to_insert)} ajout(s) · {len(selected_update_keys)} mise(s) à jour)",
+        f":material/cloud_upload: Confirmer l'import ({len(plan.to_insert)} ajout(s), {len(selected_update_keys)} mise(s) à jour)",
         type="primary",
         key=f"btn_commit_unit_csv_{table_name}_{file_hash}",
     ):
