@@ -1,4 +1,4 @@
-"""Fabrique de graphiques Plotly style Artificial Analysis (survol pleine colonne overlay, palettes douces RG-08/RG-05)."""
+# Fabrique de graphiques Plotly style Artificial Analysis (survol pleine colonne overlay, palettes douces RG-08/RG-05).
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def apply_aa_layout(
     yaxis_title: str = "",
     lock_axes: bool = True,
 ) -> go.Figure:
-    """Applique la charte visuelle claire Artificial Analysis (plotly_white) à une figure."""
+    # Applique la charte visuelle claire Artificial Analysis (plotly_white) à une figure.
     full_title = (
         f"<b>{title}</b><br><span style='font-size:11.5px;color:#52525B;font-weight:400;'>{subtitle}</span>"
         if (title and subtitle)
@@ -156,7 +156,7 @@ def apply_aa_layout(
 
 
 def _apply_top_bar_column_hover(fig: go.Figure) -> None:
-    """Configure barmode='overlay' et hovermode='closest' sans spikes (le halo derrière la barre est géré par la trace 0 + CSS)."""
+    # Configure barmode='overlay' et hovermode='closest' sans spikes (le halo derrière la barre est géré par la trace 0 + CSS).
     fig.update_layout(
         barmode="overlay",
         hovermode="closest",
@@ -176,9 +176,9 @@ def _add_bar_provider_logos(
     editeurs: list[str],
     opacities: list[float] | None = None,
     sizex: float = 0.46,
-    color_map: Mapping[str, str] | None = None,
+    color_map: dict | None = None,
 ) -> None:
-    """Place le petit logo SVG de l'éditeur (ou badge carré coloré) juste sous chaque barre."""
+    # Place le petit logo SVG de l'éditeur (ou badge carré coloré) juste sous chaque barre.
     for idx, (lbl, ed) in enumerate(zip(labels, editeurs)):
         ed_str = str(ed)
         fb_color = get_provider_color(ed_str, color_map=color_map)
@@ -209,9 +209,9 @@ def _finalize_top_bar_chart(
     title: str,
     subtitle: str,
     yaxis_title: str,
-    color_map: Mapping[str, str] | None = None,
+    color_map: dict | None = None,
 ) -> None:
-    """Applique la mise en page commune et adaptative aux cartes graphiques du bandeau supérieur."""
+    # Applique la mise en page commune et adaptative aux cartes graphiques du bandeau supérieur.
     dense = len(labels) > 8
     apply_aa_layout(
         fig,
@@ -241,7 +241,7 @@ def _finalize_top_bar_chart(
 
 
 def _apply_dense_xaxis_if_needed(fig: go.Figure, n_items: int) -> None:
-    """Incline les labels X lorsque plus de 8 modèles sont affichés afin d'éviter les chevauchements."""
+    # Incline les labels X lorsque plus de 8 modèles sont affichés afin d'éviter les chevauchements.
     if n_items > 8:
         fig.update_xaxes(
             tickangle=-30,
@@ -250,17 +250,15 @@ def _apply_dense_xaxis_if_needed(fig: go.Figure, n_items: int) -> None:
         fig.update_layout(margin=dict(b=118), legend=dict(y=-0.32))
 
 
-# ============================================================================
-# Bandeau supérieur: 3 cartes graphiques côte à côte (height=430, survol overlay)
-# ============================================================================
+# Bandeau supérieur : 3 cartes graphiques côte à côte (height=430)
 
 
 def build_top_f1_bar_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
-    provider_color_map: Mapping[str, str] | None = None,
+    provider_color_map: dict | None = None,
 ) -> go.Figure:
-    """Carte 1 (Haut): Score F1 (%) par modèle avec trace overlay invisible pleine hauteur."""
+    # Carte 1 (Haut): Score F1 (%) par modèle avec trace overlay invisible pleine hauteur.
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Score F1 (%)", height=430, show_legend=False)
@@ -334,9 +332,9 @@ def build_top_f1_bar_chart(
 def build_top_latency_bar_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
-    provider_color_map: Mapping[str, str] | None = None,
+    provider_color_map: dict | None = None,
 ) -> go.Figure:
-    """Carte 2 (Haut): Latence moyenne (s) par modèle avec trace de fond pleine hauteur en index 0."""
+    # Carte 2 (Haut): Latence moyenne (s) par modèle avec trace de fond pleine hauteur en index 0.
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Latence moyenne (s)", height=430, show_legend=False)
@@ -411,9 +409,9 @@ def build_top_cost_bar_chart(
     df_bench: pd.DataFrame,
     include_failed_cost: bool = False,
     focus_model_ids: set[int] | None = None,
-    provider_color_map: Mapping[str, str] | None = None,
+    provider_color_map: dict | None = None,
 ) -> go.Figure:
-    """Carte 3 (Haut): Coût total (USD) par modèle avec trace de fond pleine hauteur en index 0."""
+    # Carte 3 (Haut): Coût total (USD) par modèle avec trace de fond pleine hauteur en index 0.
     fig = go.Figure()
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     if df_bench.empty:
@@ -485,13 +483,11 @@ def build_top_cost_bar_chart(
     return fig
 
 
-# ============================================================================
 # Graphiques analytiques détaillés (height=490)
-# ============================================================================
 
 
 def _compute_pareto_frontier(df: pd.DataFrame, x_col: str, y_col: str) -> pd.DataFrame:
-    """Calcule la frontière de Pareto (minimise coût X, maximise F1 Y)."""
+    # Calcule la frontière de Pareto (minimise coût X, maximise F1 Y).
     valid = df[[x_col, y_col]].dropna().sort_values([x_col, y_col], ascending=[True, False])
     frontier: list[tuple[float, float]] = []
     best_y = -1.0
@@ -509,8 +505,8 @@ def _compute_smart_text_positions(
     x_col: str,
     y_col: str,
     log_x: bool = True,
-) -> dict[Any, str]:
-    """Calcule dynamiquement textposition selon la proximité entre points voisins pour éviter tout chevauchement."""
+) -> dict:
+    # Calcule dynamiquement textposition selon la proximité entre points voisins pour éviter tout chevauchement.
     if df.empty:
         return {}
     xs = [
@@ -570,9 +566,9 @@ def build_pareto_f1_cost_chart(
     include_failed_cost: bool = False,
     log_x: bool = True,
     focus_model_ids: set[int] | None = None,
-    provider_color_map: Mapping[str, str] | None = None,
+    provider_color_map: dict | None = None,
 ) -> go.Figure:
-    """Graphe Pareto: points circulaires uniformes (size=10), couleurs éditeur, Quadrant optimal & marges 12 %."""
+    # Graphe Pareto: points circulaires uniformes (size=10), couleurs éditeur, Quadrant optimal & marges 12 %.
     fig = go.Figure()
     cost_col = "cout_total_avec_echecs_usd" if include_failed_cost else "cout_total_usd"
     pareto_subtitle = "Score F1 selon le coût total (frontière de Pareto en pointillés)"
@@ -737,7 +733,7 @@ def build_prf1_grouped_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe Barres groupées Précision / Rappel / Score F1 par modèle (height=490, hovermode='closest')."""
+    # Graphe Barres groupées Précision / Rappel / Score F1 par modèle (height=490, hovermode='closest').
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Précision, Rappel et Score F1 (micro-moyenne)", height=490, show_legend=False)
@@ -804,7 +800,7 @@ def build_scenario_heatmap_chart(
     df_matrix: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe Heatmap Modèle x Scénario: dégradé #EEF2FF -> #4F46E5 et affichage compact '0 FP' / '1 FP'."""
+    # Graphe Heatmap Modèle x Scénario: dégradé #EEF2FF -> #4F46E5 et affichage compact '0 FP' / '1 FP'.
     fig = go.Figure()
     if df_matrix.empty:
         apply_aa_layout(
@@ -967,9 +963,9 @@ def build_scenario_heatmap_chart(
 def build_f1_vs_latency_chart(
     df_bench: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
-    provider_color_map: Mapping[str, str] | None = None,
+    provider_color_map: dict | None = None,
 ) -> go.Figure:
-    """Graphe 4: Compromis Score F1 vs Durée moyenne d'exécution (min): points circulaires & couleurs éditeurs."""
+    # Graphe 4: Compromis Score F1 vs Durée moyenne d'exécution (min): points circulaires & couleurs éditeurs.
     fig = go.Figure()
     if df_bench.empty:
         apply_aa_layout(fig, "Score F1 vs Latence moyenne d'inférence", height=490, show_legend=False)
@@ -1056,7 +1052,7 @@ def build_rg08_proofs_chart(
     df_rg08: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 5: Audit RG-08: Palette éditoriale douce (vert sauge, bleu-gris, corail doux, ardoise clair)."""
+    # Graphe 5 : audit RG-08 des détections par modèle et statut de preuve.
     fig = go.Figure()
     if df_rg08.empty:
         apply_aa_layout(fig, "Détections par modèle et statut de preuve", height=490, show_legend=False)
@@ -1105,7 +1101,7 @@ def build_cost_breakdown_chart(
     df_tariffs: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
 ) -> go.Figure:
-    """Graphe 6A: Structure des coûts API (RG-05): Palette douce (ardoise, indigo doux, bleu ciel, rose corail)."""
+    # Graphe 6A: Structure des coûts API (RG-05): Palette douce (ardoise, indigo doux, bleu ciel, rose corail).
     fig = go.Figure()
     if df_tariffs.empty:
         apply_aa_layout(fig, "Coût cumulé par modèle et type de tokens", height=490, show_legend=False)
@@ -1178,9 +1174,9 @@ def build_cost_breakdown_chart(
 def build_tariff_history_chart(
     df_tariffs: pd.DataFrame,
     focus_model_ids: set[int] | None = None,
-    provider_color_map: Mapping[str, str] | None = None,
+    provider_color_map: dict | None = None,
 ) -> go.Figure:
-    """Graphe 6B: Évolution historique des tarifs appliqués avec couleurs par éditeur."""
+    # Graphe 6B: Évolution historique des tarifs appliqués avec couleurs par éditeur.
     fig = go.Figure()
     if df_tariffs.empty:
         apply_aa_layout(fig, "Tarifs API au fil des exécutions", height=490, show_legend=False)
@@ -1258,7 +1254,7 @@ def build_tariff_history_chart(
 
 
 def is_exportable_figure(fig: go.Figure | None) -> bool:
-    """Vérifie qu'une figure Plotly existe et contient au moins une trace de données non vide."""
+    # Vérifie qu'une figure Plotly existe et contient au moins une trace de données non vide.
     if fig is None or not hasattr(fig, "data") or len(fig.data) == 0:
         return False
     for trace in fig.data:
@@ -1273,7 +1269,7 @@ _KALEIDO_CHROME_ATTEMPTED = False
 
 
 def _ensure_kaleido_chrome() -> None:
-    """Télécharge Chromium via Kaleido une seule fois si aucun navigateur système n'est détecté."""
+    # Télécharge Chromium via Kaleido une seule fois si aucun navigateur système n'est détecté.
     global _KALEIDO_CHROME_ATTEMPTED
     if _KALEIDO_CHROME_ATTEMPTED:
         return
@@ -1299,7 +1295,7 @@ def render_figure_png_bytes(
     height: int = 680,
     scale: int = 2,
 ) -> bytes:
-    """Convertit une figure Plotly en bytes PNG haute définition en mémoire."""
+    # Convertit une figure Plotly en bytes PNG haute définition en mémoire.
     export_fig = go.Figure(fig)
     export_fig.update_layout(
         paper_bgcolor="#FFFFFF",
@@ -1320,12 +1316,12 @@ def render_figure_png_bytes(
 
 
 def _render_figures_batch_png_bytes(
-    valid_figures: list[tuple[str, go.Figure]],
+    valid_figures: list,
     width: int,
     height: int,
     scale: int,
 ) -> dict[str, bytes]:
-    """Rend un lot de figures Plotly en PNG HD en 1 seul appel Kaleido Chromium."""
+    # Rend un lot de figures Plotly en PNG HD en 1 seul appel Kaleido Chromium.
     import kaleido
 
     if not hasattr(kaleido, "write_fig_from_object_sync"):
@@ -1367,13 +1363,13 @@ def _render_figures_batch_png_bytes(
 
 
 def build_figures_zip_bytes(
-    figures: Iterable[tuple[str, go.Figure | None]],
+    figures: list,
     width: int = 1280,
     height: int = 680,
     scale: int = 2,
     errors_out: list[str] | None = None,
-) -> tuple[bytes, list[str]]:
-    """Génère en mémoire une archive ZIP contenant les figures PNG HD valides (rendu batch Kaleido)."""
+) -> tuple:
+    # Génère en mémoire une archive ZIP contenant les figures PNG HD valides (rendu batch Kaleido).
     valid_figures: list[tuple[str, go.Figure]] = [
         (filename, fig)
         for filename, fig in figures
@@ -1412,7 +1408,7 @@ def build_figures_zip_bytes(
 
 
 def export_figure_png(fig: go.Figure, out_path: Path, width: int = 1280, height: int = 680) -> Path:
-    """Exporte une figure Plotly en PNG haute définition (fond blanc pur pour LaTeX)."""
+    # Exporte une figure Plotly en PNG haute définition (fond blanc pur pour LaTeX).
     import kaleido
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1431,8 +1427,8 @@ def export_figure_png(fig: go.Figure, out_path: Path, width: int = 1280, height:
     return out_path
 
 
-def export_all_report_figures(figures: Iterable[tuple[str, go.Figure]], figures_dir: Path) -> list[Path]:
-    """Exporte un lot de figures nommées dans le dossier figures/ pour Rapport Latex.tex."""
+def export_all_report_figures(figures: list, figures_dir: Path) -> list[Path]:
+    # Exporte un lot de figures nommées dans le dossier figures/ pour Rapport Latex.tex.
     import kaleido
 
     figures_dir.mkdir(parents=True, exist_ok=True)

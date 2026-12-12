@@ -1,1 +1,1 @@
-"""Vues (onglets) de l'application Streamlit Eval-IoT."""
+# Vues (onglets) de l'application Streamlit Eval-IoT.

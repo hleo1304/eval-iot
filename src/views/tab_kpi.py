@@ -1,4 +1,4 @@
-"""Onglet 1 (par défaut): Dashboard KPI & Visualisations Artificial Analysis (Logos SVG transparents & Leaderboard compact)."""
+# Onglet 1 (par défaut): Dashboard KPI & Visualisations Artificial Analysis (Logos SVG transparents & Leaderboard compact).
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def _fmt_int_or_dash(val: Any) -> str:
 
 
 def _style_focus_rows(df: pd.DataFrame, focused_flags: list[bool]) -> Any:
-    """Applique la surbrillance Focus comparatif (#F4F4F5, bordure gauche #18181B, gras) et atténue les autres lignes (#9CA3AF)."""
+    # Applique la surbrillance Focus comparatif (#F4F4F5, bordure gauche #18181B, gras) et atténue les autres lignes (#9CA3AF).
     flag_by_idx = {idx: flag for idx, flag in zip(df.index, focused_flags)}
 
     def _row_styler(row: pd.Series) -> list[str]:
@@ -85,8 +85,8 @@ def _style_focus_rows(df: pd.DataFrame, focused_flags: list[bool]) -> Any:
     return df.style.apply(_row_styler, axis=1)
 
 
-def _compute_model_ranks(df_bench_all: pd.DataFrame) -> tuple[dict[int, int], int]:
-    """Calcule le rang (#rang / total) de chaque modèle évalué selon le Score F1 décroissant puis Coût croissant."""
+def _compute_model_ranks(df_bench_all: pd.DataFrame) -> tuple:
+    # Calcule le rang (#rang / total) de chaque modèle évalué selon le Score F1 décroissant puis Coût croissant.
     if df_bench_all.empty:
         return {}, 0
     evaluated = df_bench_all[df_bench_all["nb_executions_terminees"].fillna(0) > 0].copy()
@@ -110,7 +110,7 @@ def _sliding_window_from_ordered_ids(
     target_id: int,
     window_size: int = 7,
 ) -> set[int]:
-    """Extrait une fenêtre glissante de `window_size` IDs centrée sur `target_id` (décalée aux bornes)."""
+    # Extrait une fenêtre glissante de `window_size` IDs centrée sur `target_id` (décalée aux bornes).
     if not ordered_ids:
         return {target_id}
     if target_id not in ordered_ids:
@@ -134,7 +134,7 @@ def _select_chart_neighbors_1d(
     secondary_col: str | None = None,
     secondary_ascending: bool = True,
 ) -> set[int]:
-    """Sélectionne les voisins les plus proches du modèle ciblé selon l'axe 1D propre au graphique."""
+    # Sélectionne les voisins les plus proches du modèle ciblé selon l'axe 1D propre au graphique.
     if len(focus_set) > 1 or df.empty:
         return set(focus_set)
     target_id = next(iter(focus_set))
@@ -161,7 +161,7 @@ def _select_chart_neighbors_2d(
     y_series: pd.Series,
     window_size: int = 7,
 ) -> set[int]:
-    """Sélectionne les voisins les plus proches en distance euclidienne normalisée sur un graphe 2D."""
+    # Sélectionne les voisins les plus proches en distance euclidienne normalisée sur un graphe 2D.
     if len(focus_set) > 1 or df.empty:
         return set(focus_set)
     target_id = next(iter(focus_set))
@@ -200,9 +200,9 @@ def _filter_df_by_model_ids(df: pd.DataFrame, allowed_ids: set[int] | None) -> p
 def _render_selectable_model_chart(
     fig: Any,
     base_key: str,
-    config: dict[str, Any],
+    config: dict,
 ) -> None:
-    """Affiche un graphique Plotly interactif où le clic sur une barre ou un point bascule le modèle dans le filtre Focus."""
+    # Affiche un graphique Plotly interactif où le clic sur une barre ou un point bascule le modèle dans le filtre Focus.
     rev_key = f"_chart_rev_{base_key}"
     rev = int(st.session_state.get(rev_key, 0))
     chart_key = f"{base_key}_{rev}"
@@ -246,7 +246,7 @@ def _has_focused_cost_data(
     focus_set: set[int] | None,
     mode_utilisation: str = "Tous",
 ) -> bool:
-    """Vérifie si au moins un modèle dans le périmètre / Focus possède des coûts API non nuls."""
+    # Vérifie si au moins un modèle dans le périmètre / Focus possède des coûts API non nuls.
     if mode_utilisation == "local" or df_tariffs.empty:
         return False
     sub = df_tariffs[df_tariffs["mode_utilisation"] == "API"].copy() if "mode_utilisation" in df_tariffs.columns else df_tariffs.copy()
@@ -266,7 +266,7 @@ def _has_focused_tariff_history(
     focus_set: set[int] | None,
     mode_utilisation: str = "Tous",
 ) -> bool:
-    """Vérifie si au moins un modèle dans le périmètre / Focus possède un historique tarifaire API non nul."""
+    # Vérifie si au moins un modèle dans le périmètre / Focus possède un historique tarifaire API non nul.
     if mode_utilisation == "local" or df_tariffs.empty:
         return False
     api_only = df_tariffs[df_tariffs["mode_utilisation"] == "API"].copy()
@@ -283,9 +283,9 @@ def _has_focused_tariff_history(
 
 def _build_scenario_matrix_dataframe(
     df_matrix: pd.DataFrame,
-    color_map: Mapping[str, str] | None = None,
-) -> tuple[pd.DataFrame, list[int]]:
-    """Construit un tableau pivot Modèle × Scénario en lecture seule avec logo éditeur et liste des id_modele."""
+    color_map: dict | None = None,
+) -> tuple:
+    # Construit un tableau pivot Modèle × Scénario en lecture seule avec logo éditeur et liste des id_modele.
     if df_matrix.empty:
         return pd.DataFrame(), []
 
@@ -340,7 +340,7 @@ def _build_scenario_matrix_dataframe(
 
 
 def _escape_latex(val: Any) -> str:
-    """Échappe les caractères spéciaux LaTeX et supprime tout tiret cadratin ou demi-cadratin."""
+    # Échappe les caractères spéciaux LaTeX et supprime tout tiret cadratin ou demi-cadratin.
     if val is None or pd.isna(val):
         return "-"
     txt = str(val).replace("\u2014", "-").replace("\u2013", "-").strip()
@@ -356,7 +356,7 @@ def _escape_latex(val: Any) -> str:
 
 
 def _build_leaderboard_latex(lb_view: pd.DataFrame, benchmark_label: str = "Tous les scénarios uniques") -> str:
-    """Génère le tableau LaTeX booktabs du Leaderboard comparatif des modèles."""
+    # Génère le tableau LaTeX booktabs du Leaderboard comparatif des modèles.
     headers = [
         "Rang",
         "Modèle",
@@ -412,7 +412,7 @@ def _build_leaderboard_latex(lb_view: pd.DataFrame, benchmark_label: str = "Tous
 
 
 def _build_scenario_matrix_latex(matrix_table_df: pd.DataFrame) -> str:
-    """Génère le tableau LaTeX booktabs de la Matrice détaillée Modèle x Scénario: Score F1."""
+    # Génère le tableau LaTeX booktabs de la Matrice détaillée Modèle x Scénario: Score F1.
     scen_cols = [c for c in matrix_table_df.columns if c not in ("Logo", "Modèle")]
     has_finished_data = False
     if not matrix_table_df.empty and scen_cols:
@@ -471,7 +471,7 @@ def _build_scenario_matrix_latex(matrix_table_df: pd.DataFrame) -> str:
 
 
 def _build_executions_journal_latex(df_exec: pd.DataFrame) -> str:
-    """Génère le tableau LaTeX booktabs du Journal détaillé des exécutions et contrôle FP (RG-08)."""
+    # Génère le tableau LaTeX booktabs du Journal détaillé des exécutions et contrôle FP (RG-08).
     headers = [
         "ID / Date",
         "Modèle",
@@ -567,7 +567,7 @@ def _build_all_tables_latex(
     df_exec: pd.DataFrame,
     benchmark_label: str = "Tous les scénarios uniques",
 ) -> str:
-    """Assemble les 3 tableaux LaTeX complets (Leaderboard, Matrice Scénarios, Journal Exécutions)."""
+    # Assemble les 3 tableaux LaTeX complets (Leaderboard, Matrice Scénarios, Journal Exécutions).
     parts = [
         "% Export LaTeX dynamique Eval-IoT (3 tableaux complets - booktabs)",
         _build_leaderboard_latex(lb_view, benchmark_label=benchmark_label),
@@ -583,14 +583,14 @@ _SUPPORTS_DEFERRED_DOWNLOAD = "callable" in (st.download_button.__doc__ or "").l
 
 
 def _on_toggle_focus_zoom() -> None:
-    """Bascule le mode Focus voisins en 1 seul rerun Streamlit."""
+    # Bascule le mode Focus voisins en 1 seul rerun Streamlit.
     st.session_state["focus_zoom_neighbors"] = not bool(
         st.session_state.get("focus_zoom_neighbors", False)
     )
 
 
 def _on_reset_focus_banner() -> None:
-    """Réinitialise le Focus comparatif en 1 seul rerun Streamlit."""
+    # Réinitialise le Focus comparatif en 1 seul rerun Streamlit.
     st.session_state["focus_zoom_neighbors"] = False
     st.session_state["_reset_focus_only"] = True
 
@@ -603,9 +603,9 @@ def _render_pareto_chart_fragment(
     include_failed_cost: bool,
     zoom_active: bool,
     focus_set: set[int] | None,
-    provider_color_map: Mapping[str, str],
+    provider_color_map: dict,
 ) -> None:
-    """Isole le toggle Échelle logarithmique (Coût X) et le graphique Pareto: basculer l'axe X ne met à jour que ce graphe."""
+    # Isole le toggle Échelle logarithmique (Coût X) et le graphique Pareto: basculer l'axe X ne met à jour que ce graphe.
     log_x = st.toggle(
         "Échelle logarithmique (Coût X)",
         value=True,
@@ -638,16 +638,16 @@ def _render_pareto_chart_fragment(
 
 @st.fragment
 def _render_exports_fragment(
-    export_figs_before_pareto: list[tuple[str, Any]],
-    export_figs_after_pareto: list[tuple[str, Any]],
+    export_figs_before_pareto: list,
+    export_figs_after_pareto: list,
     has_pareto_context: bool,
-    filter_sig_base: tuple[Any, ...],
+    filter_sig_base: tuple,
     lb_view: pd.DataFrame,
     matrix_table_df: pd.DataFrame,
     df_exec: pd.DataFrame,
     benchmark_label: str,
 ) -> None:
-    """Isole la section Exports & Ressources (ZIP PNG batch Kaleido + LaTeX différé) dans un @st.fragment."""
+    # Isole la section Exports & Ressources (ZIP PNG batch Kaleido + LaTeX différé) dans un @st.fragment.
     with st.expander("Exports & Ressources (PNG & LaTeX)", expanded=False):
         ex_c1, ex_c2 = st.columns(2)
         with ex_c1:
@@ -731,8 +731,8 @@ def _render_exports_fragment(
             )
 
 
-def render_tab_kpi(filters: dict[str, Any]) -> None:
-    """Affiche le Dashboard analytique complet avec mode Focus comparatif étendu aux tableaux et graphiques."""
+def render_tab_kpi(filters: dict) -> None:
+    # Affiche le Dashboard analytique complet avec mode Focus comparatif étendu aux tableaux et graphiques.
     id_benchmark = filters["id_benchmark"]
     benchmark_label = str(filters.get("benchmark_label") or "Tous les scénarios uniques").replace(
         "Tous les scénarios (dédupliqués)", "Tous les scénarios uniques"

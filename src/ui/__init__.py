@@ -1,1 +1,1 @@
-"""Composants d'interface et charte graphique Eval-IoT."""
+# Composants d'interface et charte graphique Eval-IoT.

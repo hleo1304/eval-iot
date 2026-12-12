@@ -1,1 +1,1 @@
-"""Package applicatif Eval-IoT."""
+# Package applicatif Eval-IoT.

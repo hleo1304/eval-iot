@@ -1,4 +1,4 @@
-"""Requêtes SQL analytiques et d'audit lues exclusivement depuis PostgreSQL."""
+# Requêtes SQL analytiques et d'audit lues exclusivement depuis PostgreSQL.
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ def _build_exec_where(
     mode_utilisation: str | None,
     difficultes: tuple[str, ...] | None,
     id_scenarios: tuple[int, ...] | None,
-) -> tuple[str, list[Any]]:
-    """Construit dynamiquement la clause WHERE paramétrée sur v_kpi_execution."""
+) -> tuple:
+    # Construit dynamiquement la clause WHERE paramétrée sur v_kpi_execution.
     clauses: list[str] = []
     params: list[Any] = []
 
@@ -47,7 +47,7 @@ def _build_exec_where(
 @register_table_cache(("modele", "benchmark", "scenario", "execution", "detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_db_counts() -> dict[str, int]:
-    """Retourne les effectifs globaux pour la sidebar."""
+    # Retourne les effectifs globaux pour la sidebar.
     df = query_df(
         """
         SELECT
@@ -69,7 +69,7 @@ def fetch_db_counts() -> dict[str, int]:
 @register_table_cache(("benchmark", "modele", "scenario", "benchmark_scenario"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_filter_options() -> dict[str, pd.DataFrame]:
-    """Charge les listes de référence pour les filtres en 1 seule connexion poolée."""
+    # Charge les listes de référence pour les filtres en 1 seule connexion poolée.
     return query_dfs(
         {
             "benchmarks": """
@@ -99,8 +99,8 @@ def fetch_filter_options() -> dict[str, pd.DataFrame]:
     )
 
 
-def compute_summary_kpis_from_exec_df(df_exec: pd.DataFrame) -> dict[str, Any]:
-    """Calcule les KPI synthétiques en mémoire depuis df_exec (équivalent exact de fetch_summary_kpis)."""
+def compute_summary_kpis_from_exec_df(df_exec: pd.DataFrame) -> dict:
+    # Calcule les KPI synthétiques en mémoire depuis df_exec (équivalent exact de fetch_summary_kpis).
     if df_exec is None or df_exec.empty:
         return {
             "nb_terminees": 0,
@@ -203,8 +203,8 @@ def fetch_summary_kpis(
     mode_utilisation: str | None = None,
     difficultes: tuple[str, ...] | None = None,
     id_scenarios: tuple[int, ...] | None = None,
-) -> dict[str, Any]:
-    """Calcule les KPI synthétiques en PostgreSQL (dédupliqués multi-benchmarks)."""
+) -> dict:
+    # Calcule les KPI synthétiques en PostgreSQL (dédupliqués multi-benchmarks).
     where_sql, params = _build_exec_where(
         "ke", id_benchmark, id_modeles, mode_utilisation, difficultes, id_scenarios
     )
@@ -253,7 +253,7 @@ def fetch_benchmark_leaderboard(
     id_scenarios: tuple[int, ...] | None = None,
     include_zero_exec: bool = True,
 ) -> pd.DataFrame:
-    """Retourne le classement comparatif des modèles calculé côté PostgreSQL."""
+    # Retourne le classement comparatif des modèles calculé côté PostgreSQL.
     # Chemin direct vers la vue v_kpi_benchmark_modele si aucun sous-filtre scénario/difficulté
     if id_benchmark is not None and not difficultes and not id_scenarios:
         clauses = ["v.id_benchmark = %s"]
@@ -346,7 +346,7 @@ def fetch_execution_kpis(
     difficultes: tuple[str, ...] | None = None,
     id_scenarios: tuple[int, ...] | None = None,
 ) -> pd.DataFrame:
-    """Retourne le détail des exécutions depuis v_kpi_execution."""
+    # Retourne le détail des exécutions depuis v_kpi_execution.
     where_sql, params = _build_exec_where(
         "ke", id_benchmark, id_modeles, mode_utilisation, difficultes, id_scenarios
     )
@@ -371,7 +371,7 @@ def fetch_scenario_matrix_kpis(
     id_scenarios: tuple[int, ...] | None = None,
     include_zero_exec: bool = False,
 ) -> pd.DataFrame:
-    """Agrège v_kpi_execution sur la grille complète (Modèle × Scénario) pour la matrice."""
+    # Agrège v_kpi_execution sur la grille complète (Modèle × Scénario) pour la matrice.
     m_clauses: list[str] = []
     m_params: list[Any] = []
     if id_modeles:
@@ -462,7 +462,7 @@ def fetch_scenario_matrix_kpis(
 def fetch_tariff_history_series(
     id_modeles: tuple[int, ...] | None = None,
 ) -> pd.DataFrame:
-    """Retourne les exécutions avec décomposition des coûts et tarifs historiques (RG-05) sans passer par v_kpi_execution."""
+    # Retourne les exécutions avec décomposition des coûts et tarifs historiques (RG-05) sans passer par v_kpi_execution.
     clause = "WHERE e.tokens_input_hors_cache IS NOT NULL"
     params: list[Any] = []
     if id_modeles:
@@ -505,7 +505,7 @@ def fetch_detection_rg08_breakdown(
     difficultes: tuple[str, ...] | None = None,
     id_scenarios: tuple[int, ...] | None = None,
 ) -> pd.DataFrame:
-    """Agrège les détections brutes par qualification (VP/FP) et confirmation (RG-08) sans jointures redondantes."""
+    # Agrège les détections brutes par qualification (VP/FP) et confirmation (RG-08) sans jointures redondantes.
     clauses = ["e.statut = 'terminee'"]
     params: list[Any] = []
 
@@ -563,14 +563,12 @@ def fetch_detection_rg08_breakdown(
     return query_df(sql, tuple(params))
 
 
-# ============================================================================
-# Requêtes & mutations dédiées à l'onglet Audit & Correction
-# ============================================================================
+# Requêtes et mutations dédiées à l'onglet Audit & Correction
 
 @register_table_cache(("modele", "scenario", "occurrence_attendue", "execution", "detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_audit_executions() -> pd.DataFrame:
-    """Liste les exécutions enrichies pour sélection dans l'onglet Audit."""
+    # Liste les exécutions enrichies pour sélection dans l'onglet Audit.
     return query_df(
         """
         SELECT
@@ -603,7 +601,7 @@ def fetch_audit_executions() -> pd.DataFrame:
 )
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_execution_detections(id_execution: int) -> pd.DataFrame:
-    """Retourne les détections qualifiées d'une exécution depuis v_detection_details."""
+    # Retourne les détections qualifiées d'une exécution depuis v_detection_details.
     return query_df(
         """
         SELECT
@@ -633,7 +631,7 @@ def fetch_execution_detections(id_execution: int) -> pd.DataFrame:
 @register_table_cache(("scenario", "vulnerabilite", "occurrence_attendue"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_occurrence_choices(id_scenario: int | None = None) -> pd.DataFrame:
-    """Liste les occurrences attendues disponibles (filtrées par scénario ou complètes)."""
+    # Liste les occurrences attendues disponibles (filtrées par scénario ou complètes).
     where_sql = "WHERE oa.id_scenario = %s" if id_scenario is not None else ""
     params = (id_scenario,) if id_scenario is not None else ()
     return query_df(
@@ -658,7 +656,7 @@ def fetch_occurrence_choices(id_scenario: int | None = None) -> pd.DataFrame:
 @register_table_cache(("detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_detection_proofs(id_execution: int) -> pd.DataFrame:
-    """Liste toutes les preuves associées aux détections d'une exécution."""
+    # Liste toutes les preuves associées aux détections d'une exécution.
     return query_df(
         """
         SELECT
@@ -680,8 +678,8 @@ def fetch_detection_proofs(id_execution: int) -> pd.DataFrame:
     )
 
 
-def update_detection_occurrences(updates: list[tuple[int, int | None]]) -> int:
-    """Met à jour id_occurrence sur une liste de détections en lot (protégé par trigger PL/pgSQL)."""
+def update_detection_occurrences(updates: list) -> int:
+    # Met à jour id_occurrence sur une liste de détections en lot (protégé par trigger PL/pgSQL).
     if not updates:
         return 0
     with db_transaction() as conn:
@@ -694,8 +692,8 @@ def update_detection_occurrences(updates: list[tuple[int, int | None]]) -> int:
     return len(updates)
 
 
-def update_proof_statuses(updates: list[tuple[int, str]]) -> int:
-    """Met à jour statut_validation sur une liste de preuves en lot (RG-08)."""
+def update_proof_statuses(updates: list) -> int:
+    # Met à jour statut_validation sur une liste de preuves en lot (RG-08).
     if not updates:
         return 0
     with db_transaction() as conn:

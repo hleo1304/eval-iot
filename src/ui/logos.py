@@ -1,4 +1,4 @@
-"""Vrais logos vectoriels minimalistes sur fond transparent (style Artificial Analysis) & icônes Lucide."""
+# Vrais logos vectoriels minimalistes sur fond transparent (style Artificial Analysis) & icônes Lucide.
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ _LUCIDE_SVGS: dict[str, str] = {
 
 
 def resolve_provider_key(editeur_or_model: str | None) -> str:
-    """Identifie l'éditeur canonique parmi les 9 éditeurs officiels ou retourne 'Default'."""
+    # Identifie l'éditeur canonique parmi les 9 éditeurs officiels ou retourne 'Default'.
     if not editeur_or_model:
         return "Default"
     low = str(editeur_or_model).lower()
@@ -140,7 +140,7 @@ def get_provider_logo_uri(
     editeur_or_model: str | None,
     fallback_color: str | None = None,
 ) -> str:
-    """Retourne le data URI SVG du logo éditeur officiel, ou un badge carré coloré dynamiquement."""
+    # Retourne le data URI SVG du logo éditeur officiel, ou un badge carré coloré dynamiquement.
     key = resolve_provider_key(editeur_or_model)
     if key != "Default" and key in PROVIDER_LOGO_URIS:
         return PROVIDER_LOGO_URIS[key]
@@ -153,7 +153,7 @@ def get_provider_logo_html(
     size: int = 18,
     fallback_color: str | None = None,
 ) -> str:
-    """Retourne une balise HTML <img> du logo vectoriel éditeur (ou badge carré coloré si inconnu)."""
+    # Retourne une balise HTML <img> du logo vectoriel éditeur (ou badge carré coloré si inconnu).
     uri = get_provider_logo_uri(editeur_or_model, fallback_color=fallback_color)
     return (
         f'<img src="{uri}" width="{size}" height="{size}" '
@@ -162,7 +162,7 @@ def get_provider_logo_html(
 
 
 def get_lucide_svg(name: str, size: int = 16, color: str = "currentColor") -> str:
-    """Retourne une icône vectorielle monochrome Lucide (stroke-width=1.75)."""
+    # Retourne une icône vectorielle monochrome Lucide (stroke-width=1.75).
     template = _LUCIDE_SVGS.get(name, _LUCIDE_SVGS["bar_chart"])
     return template.format(size=size, color=color)
 
@@ -179,5 +179,5 @@ _APP_LOGO_SVG_TEMPLATE = (
 
 
 def get_app_logo_svg(size: int = 24) -> str:
-    """Retourne le logo officiel Eval-IoT (bouclier + cadenas indigo #4F46E5) pour favicon et en-tête."""
+    # Retourne le logo officiel Eval-IoT (bouclier + cadenas indigo #4F46E5) pour favicon et en-tête.
     return _APP_LOGO_SVG_TEMPLATE.format(size=size)

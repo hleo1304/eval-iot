@@ -1,4 +1,4 @@
-"""Page 3: Modèles & Tarifs: catalogue lecture seule et mise à jour sécurisée."""
+# Page 3: Modèles & Tarifs: catalogue lecture seule et mise à jour sécurisée.
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ _MODEL_WIDGET_KEY_PREFIXES: tuple[str, ...] = (
 
 
 def _format_tariff_4(val: Any) -> str:
-    """Formate un tarif Decimal en chaîne exacte à 4 décimales sans passage par float."""
+    # Formate un tarif Decimal en chaîne exacte à 4 décimales sans passage par float.
     dec = norm_numeric_4(val, field_name="tarif", min_value=Decimal("0.0000"))
     return f"{(dec if dec is not None else Decimal('0.0000')):.4f}"
 
@@ -87,9 +87,9 @@ def _format_tariff_4(val: Any) -> str:
 def format_model_update_success_message(
     nom_modele: str,
     version: str,
-    diffs: Sequence[FieldDiff],
+    diffs: list,
 ) -> str:
-    """Construit un message de confirmation lisible en français sans aucun nom de colonne SQL brut."""
+    # Construit un message de confirmation lisible en français sans aucun nom de colonne SQL brut.
     model_name = f"{str(nom_modele).strip()} {str(version).strip()}".strip()
     parts: list[str] = []
     for d in diffs:
@@ -106,8 +106,8 @@ def format_model_update_success_message(
     return f"Modèle {model_name} mis à jour : {', '.join(parts)}."
 
 
-def build_models_catalog_rows(modeles: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Construit les lignes du tableau lecture seule du catalogue des modèles LLM avec logo éditeur."""
+def build_models_catalog_rows(modeles: list) -> list:
+    # Construit les lignes du tableau lecture seule du catalogue des modèles LLM avec logo éditeur.
     active_editors = [str(m["editeur"]) for m in modeles if m.get("editeur")]
     color_map = build_provider_color_map(active_editors)
     rows: list[dict[str, Any]] = []
@@ -133,17 +133,15 @@ def build_models_catalog_rows(modeles: Sequence[Mapping[str, Any]]) -> list[dict
 
 
 def prepare_model_update(
-    current_model: Mapping[str, Any],
-    form_values: Mapping[str, Any],
-    canonical_editors: Iterable[str] = (),
-) -> tuple[tuple[Any, ...], list[FieldDiff]]:
-    """Valide/normalise les valeurs saisies et calcule (expected_snapshot, diffs) pour update_single_entity_optimistic.
-
- Garantit:
- - L'ordre exact de TABLE_SPECS['modele'].mutable_cols pour expected_snapshot.
- - La normalisation Decimal à 4 décimales, entier >= 1, label sûr et éditeur canonique.
- - Zéro modification de la clé naturelle (nom_modele, version).
- """
+    current_model: dict,
+    form_values: dict,
+    canonical_editors: list = (),
+) -> tuple:
+    # Valide/normalise les valeurs saisies et calcule (expected_snapshot, diffs) pour update_single_entity_optimistic.
+    # Garantit:
+    # - L'ordre exact de TABLE_SPECS['modele'].mutable_cols pour expected_snapshot.
+    # - La normalisation Decimal à 4 décimales, entier >= 1, label sûr et éditeur canonique.
+    # - Zéro modification de la clé naturelle (nom_modele, version).
     spec = TABLE_SPECS["modele"]
 
     # 1. Validation et normalisation des nouvelles valeurs saisies
@@ -235,14 +233,14 @@ def prepare_model_update(
 
 
 def _clear_model_widget_keys(id_modele: int) -> None:
-    """Supprime les clés Streamlit des champs d'édition d'un modèle afin de recharger les valeurs fraîches."""
+    # Supprime les clés Streamlit des champs d'édition d'un modèle afin de recharger les valeurs fraîches.
     for prefix in _MODEL_WIDGET_KEY_PREFIXES:
         st.session_state.pop(f"{prefix}{id_modele}", None)
 
 
 @st.fragment
 def render_tab_models() -> None:
-    """Affiche le catalogue lecture seule des modèles LLM et le panneau de mise à jour optimiste."""
+    # Affiche le catalogue lecture seule des modèles LLM et le panneau de mise à jour optimiste.
     render_scroll_anchor("aa-models-top")
     render_section_title("Catalogue des modèles LLM & Tarifs courants", icon="database")
 
@@ -264,9 +262,7 @@ def render_tab_models() -> None:
         )
         return
 
-    # ------------------------------------------------------------------------
-    # Bloc 1: Catalogue des modèles LLM (st.dataframe lecture seule)
-    # ------------------------------------------------------------------------
+    # Bloc 1 : catalogue des modèles LLM (tableau lecture seule)
     catalog_rows = build_models_catalog_rows(modeles)
     st.dataframe(
         pd.DataFrame(catalog_rows),
@@ -275,9 +271,7 @@ def render_tab_models() -> None:
         column_config={"Logo": st.column_config.ImageColumn("", width="small")},
     )
 
-    # ------------------------------------------------------------------------
-    # Bloc 2: Mettre à jour un modèle & ses tarifs
-    # ------------------------------------------------------------------------
+    # Bloc 2 : modification d'un modèle et de ses tarifs
     render_section_title(
         "Mettre à jour un modèle & ses tarifs",
         icon="sliders",

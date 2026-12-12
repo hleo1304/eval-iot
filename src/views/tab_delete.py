@@ -1,4 +1,4 @@
-"""Onglet Suppression de données: sélection libre, aperçu d'impact et confirmation sécurisée."""
+# Onglet Suppression de données: sélection libre, aperçu d'impact et confirmation sécurisée.
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def _format_pk_key(target_pk: int | tuple[int, int]) -> str:
 
 
 def _select_target_pk(active_table: str) -> int | tuple[int, int] | None:
-    """Affiche le sélecteur sans pré-sélection et retourne la clé primaire choisie."""
+    # Affiche le sélecteur sans pré-sélection et retourne la clé primaire choisie.
     if active_table == "modele":
         rows = fetch_dropdown_modeles()
         if not rows:
@@ -284,7 +284,7 @@ def _select_target_pk(active_table: str) -> int | tuple[int, int] | None:
 
 
 def _render_impact_metrics(active_table: str, plan: DeleteImpactPlan) -> None:
-    """Affiche uniquement les métriques d'impact pertinentes pour la table sélectionnée."""
+    # Affiche uniquement les métriques d'impact pertinentes pour la table sélectionnée.
     if active_table == "modele":
         c1, c2, c3 = st.columns(3)
         c1.metric("Exécutions supprimées", int(plan.cascade_counts.get("execution", 0)))
@@ -322,8 +322,8 @@ def _render_impact_metrics(active_table: str, plan: DeleteImpactPlan) -> None:
         st.metric("Preuves supprimées", int(plan.cascade_counts.get("preuve", 0)))
 
 
-def _build_impact_rows(active_table: str, plan: DeleteImpactPlan) -> list[dict[str, Any]]:
-    """Construit le tableau récapitulatif des lignes impactées par la suppression."""
+def _build_impact_rows(active_table: str, plan: DeleteImpactPlan) -> list:
+    # Construit le tableau récapitulatif des lignes impactées par la suppression.
     rows: list[dict[str, Any]] = [
         {
             "Table": _TABLE_DISPLAY_NAMES.get(active_table, active_table),
@@ -358,7 +358,7 @@ def _build_impact_rows(active_table: str, plan: DeleteImpactPlan) -> list[dict[s
 
 
 def _render_impact_warnings(active_table: str, plan: DeleteImpactPlan) -> None:
-    """Affiche les alertes concises sur les conséquences métier de la suppression."""
+    # Affiche les alertes concises sur les conséquences métier de la suppression.
     if active_table == "modele":
         nb_exec = int(plan.cascade_counts.get("execution", 0))
         nb_det = int(plan.cascade_counts.get("detection", 0))
@@ -457,7 +457,7 @@ def _render_impact_warnings(active_table: str, plan: DeleteImpactPlan) -> None:
 
 @st.fragment
 def render_tab_delete() -> None:
-    """Affiche l'onglet Suppression de données avec sélection libre et confirmation sécurisée."""
+    # Affiche l'onglet Suppression de données avec sélection libre et confirmation sécurisée.
     render_section_title("Suppression de données", icon="trash")
 
     if st.session_state.get("delete_flash_success"):

@@ -1,4 +1,4 @@
-"""Onglet 3: Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves)."""
+# Onglet 3: Audit & Correction manuelle (RG-04 Trigger PL/pgSQL & RG-08 Preuves).
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _safe_int(val: Any, default: int = 0) -> int:
 
 @st.fragment
 def render_tab_audit() -> None:
-    """Affiche les tableaux d'audit en lecture seule (st.dataframe) et les contrôles de correction."""
+    # Affiche les tableaux d'audit en lecture seule (st.dataframe) et les contrôles de correction.
     render_scroll_anchor("aa-audit-top")
     render_section_title("Audit & Correction manuelle des détections et preuves", icon="shield")
 
@@ -164,9 +164,7 @@ def render_tab_audit() -> None:
             badge="À vérifier" if nb_fp_conf > 0 else "Cohérent",
         )
 
-    # ========================================================================
-    # Bloc A: Qualification des détections (VP / FP): st.dataframe lecture seule
-    # ========================================================================
+    # Bloc A : qualification des détections (VP / FP)
     render_section_title("1. Qualification des détections (VP / FP)", icon="sliders")
 
     df_dets = fetch_execution_detections(selected_exec_id)
@@ -288,9 +286,7 @@ def render_tab_audit() -> None:
                     except psycopg.Error as exc:
                         st.error("Modification refusée : " + translate_db_error(exc))
 
-    # ========================================================================
-    # Bloc B: Validation des preuves techniques: st.dataframe lecture seule
-    # ========================================================================
+    # Bloc B : validation des preuves techniques
     render_section_title(
         "2. Validation des preuves techniques",
         icon="check_circle",

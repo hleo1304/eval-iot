@@ -1,4 +1,4 @@
-"""Gestion de la connexion PostgreSQL (Streamlit Cloud/Neon & Docker local)."""
+# Gestion de la connexion PostgreSQL (Streamlit Cloud/Neon & Docker local).
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import streamlit as st
 
 try:
     from psycopg_pool import ConnectionPool
-except ImportError:  # pragma: no cover - fallback gracieux si psycopg_pool absent
+except ImportError:
     ConnectionPool = None  # type: ignore[assignment,misc]
 
 LOCAL_FALLBACK_URL = "postgresql://postgres:postgres@localhost:5432/iot_db"
@@ -30,8 +30,8 @@ _CACHE_REGISTRY_BY_TABLE: dict[str, list[Any]] = {}
 _ALL_REGISTERED_CACHES: list[Any] = []
 
 
-def register_table_cache(tables: Iterable[str]) -> Callable[[Any], Any]:
-    """Associe une fonction @st.cache_data aux tables PostgreSQL dont elle dépend."""
+def register_table_cache(tables: list) -> Callable:
+    # Associe une fonction @st.cache_data aux tables PostgreSQL dont elle dépend.
     table_names = tuple(tables)
 
     def _decorator(fn: Any) -> Any:
@@ -48,14 +48,12 @@ def register_table_cache(tables: Iterable[str]) -> Callable[[Any], Any]:
 
 @functools.lru_cache(maxsize=1)
 def get_database_url() -> str:
-    """Retourne l'URL de connexion PostgreSQL selon l'environnement actif (mise en cache).
-
- Ordre de priorité:
- 1. ``st.secrets["DATABASE_URL"]`` (Streamlit Community Cloud + Neon SSL)
- 2. Variable d'environnement ``DATABASE_URL``
- 3. ``.streamlit/secrets.toml`` local (utile hors ``streamlit run``)
- 4. Fallback local Docker (``postgresql://postgres:postgres@localhost:5432/iot_db``)
- """
+    # Retourne l'URL de connexion PostgreSQL selon l'environnement actif (mise en cache).
+    # Ordre de priorité:
+    # 1. ``st.secrets["DATABASE_URL"]`` (Streamlit Community Cloud + Neon SSL)
+    # 2. Variable d'environnement ``DATABASE_URL``
+    # 3. ``.streamlit/secrets.toml`` local (utile hors ``streamlit run``)
+    # 4. Fallback local Docker (``postgresql://postgres:postgres@localhost:5432/iot_db``)
     try:
         secret_url = st.secrets["DATABASE_URL"]
         if secret_url:
@@ -80,7 +78,7 @@ def get_database_url() -> str:
 
 
 def get_db_environment_info() -> dict[str, str]:
-    """Retourne les métadonnées non sensibles de la cible PostgreSQL active."""
+    # Retourne les métadonnées non sensibles de la cible PostgreSQL active.
     parsed = urlparse(get_database_url())
     host = parsed.hostname or "localhost"
     is_neon = "neon.tech" in host or "sslmode=require" in (parsed.query or "")
@@ -92,7 +90,7 @@ def get_db_environment_info() -> dict[str, str]:
 
 
 class _FallbackConnectionHolder:
-    """Connexion PostgreSQL persistante protégée par RLock utilisée si psycopg_pool n'est pas installé."""
+    # Connexion PostgreSQL persistante protégée par RLock utilisée si psycopg_pool n'est pas installé.
 
     def __init__(self, url: str) -> None:
         self._url = url
@@ -100,7 +98,7 @@ class _FallbackConnectionHolder:
         self._conn: psycopg.Connection[Any] | None = None
         self._last_used: float = 0.0
 
-    def _connect(self) -> psycopg.Connection[Any]:
+    def _connect(self) -> psycopg.Connection:
         last_err: Exception | None = None
         for attempt in range(2):
             try:
@@ -119,7 +117,7 @@ class _FallbackConnectionHolder:
         assert last_err is not None
         raise last_err
 
-    def _is_healthy(self, conn: psycopg.Connection[Any]) -> bool:
+    def _is_healthy(self, conn: psycopg.Connection) -> bool:
         if conn.closed or conn.broken:
             return False
         try:
@@ -132,7 +130,7 @@ class _FallbackConnectionHolder:
         except Exception:
             return False
 
-    def _ensure_conn(self) -> psycopg.Connection[Any]:
+    def _ensure_conn(self) -> psycopg.Connection:
         if self._conn is None or not self._is_healthy(self._conn):
             if self._conn is not None:
                 try:
@@ -144,7 +142,7 @@ class _FallbackConnectionHolder:
         return self._conn
 
     def close(self) -> None:
-        """Ferme proprement la connexion persistante détenue (ex. lors d'une reconnexion manuelle)."""
+        # Ferme proprement la connexion persistante détenue (ex. lors d'une reconnexion manuelle).
         with self._lock:
             if self._conn is not None:
                 try:
@@ -155,7 +153,7 @@ class _FallbackConnectionHolder:
                 self._last_used = 0.0
 
     @contextmanager
-    def borrow(self) -> Iterator[psycopg.Connection[Any]]:
+    def borrow(self) -> Iterator:
         with self._lock:
             conn = self._ensure_conn()
             try:
@@ -180,7 +178,7 @@ class _FallbackConnectionHolder:
 
 @st.cache_resource(show_spinner=False)
 def _get_connection_pool(url: str) -> Any:
-    """Instancie un pool de connexions PostgreSQL persistant unique par processus Streamlit."""
+    # Instancie un pool de connexions PostgreSQL persistant unique par processus Streamlit.
     if ConnectionPool is not None:
         return ConnectionPool(
             conninfo=url,
@@ -195,11 +193,9 @@ def _get_connection_pool(url: str) -> Any:
 
 
 @contextmanager
-def get_connection() -> Iterator[psycopg.Connection[Any]]:
-    """Emprunte une connexion chaude au pool et la restitue (avec ROLLBACK auto hors transaction) à la sortie.
-
- Effectue un essai de reconnexion unique en cas de réveil à froid (Neon Serverless).
- """
+def get_connection() -> Iterator:
+    # Emprunte une connexion chaude au pool et la restitue (avec ROLLBACK auto hors transaction) à la sortie.
+    # Effectue un essai de reconnexion unique en cas de réveil à froid (Neon Serverless).
     url = get_database_url()
     pool = _get_connection_pool(url)
     if ConnectionPool is not None and isinstance(pool, ConnectionPool):
@@ -232,29 +228,29 @@ def get_connection() -> Iterator[psycopg.Connection[Any]]:
 
 
 @contextmanager
-def db_transaction() -> Iterator[psycopg.Connection[Any]]:
-    """Ouvre une connexion du pool et exécute un bloc dans une transaction atomique."""
+def db_transaction() -> Iterator:
+    # Ouvre une connexion du pool et exécute un bloc dans une transaction atomique.
     with get_connection() as conn:
         with conn.transaction():
             yield conn
 
 
 def _normalize_cell(val: Any) -> Any:
-    """Convertit les Decimal SQL en float Python pour Pandas et Plotly."""
+    # Convertit les Decimal SQL en float Python pour Pandas et Plotly.
     if isinstance(val, Decimal):
         return float(val)
     return val
 
 
-def _rows_to_df(columns: list[str], rows: list[tuple[Any, ...]]) -> pd.DataFrame:
+def _rows_to_df(columns: list[str], rows: list) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=columns)
     normalized = [[_normalize_cell(v) for v in row] for row in rows]
     return pd.DataFrame(normalized, columns=columns)
 
 
-def query_df(sql: str, params: tuple[Any, ...] | dict[str, Any] | None = None) -> pd.DataFrame:
-    """Exécute une requête SELECT paramétrée et retourne un DataFrame Pandas."""
+def query_df(sql: str, params: tuple | None = None) -> pd.DataFrame:
+    # Exécute une requête SELECT paramétrée et retourne un DataFrame Pandas.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(sql, params)
@@ -264,9 +260,9 @@ def query_df(sql: str, params: tuple[Any, ...] | dict[str, Any] | None = None) -
 
 
 def query_dfs(
-    sql_map: Mapping[str, str | tuple[str, tuple[Any, ...] | dict[str, Any] | None]],
+    sql_map: dict,
 ) -> dict[str, pd.DataFrame]:
-    """Exécute plusieurs requêtes SELECT en partageant une seule connexion (et pipeline Psycopg 3 si disponible)."""
+    # Exécute plusieurs requêtes SELECT en partageant une seule connexion (et pipeline Psycopg 3 si disponible).
     if not sql_map:
         return {}
     results: dict[str, pd.DataFrame] = {}
@@ -309,8 +305,8 @@ def query_dfs(
     return results
 
 
-def clear_data_caches(affected_tables: Iterable[str] | None = None) -> None:
-    """Invalide les caches Streamlit après écriture en base (sélectif par table si fourni, global sinon)."""
+def clear_data_caches(affected_tables: list | None = None) -> None:
+    # Invalide les caches Streamlit après écriture en base (sélectif par table si fourni, global sinon).
     try:
         st.session_state["_db_write_gen"] = int(st.session_state.get("_db_write_gen", 0)) + 1
     except Exception:
@@ -353,7 +349,7 @@ _DB_HEALTH_TTL_SECONDS = 300.0
 
 
 def _has_script_run_ctx() -> bool:
-    """Retourne True uniquement dans une session Streamlit active (évite les effets de bord en tests bare)."""
+    # Retourne True uniquement dans une session Streamlit active (évite les effets de bord en tests bare).
     try:
         from streamlit.runtime.scriptrunner import get_script_run_ctx
 
@@ -363,13 +359,13 @@ def _has_script_run_ctx() -> bool:
 
 
 def invalidate_db_health_cache() -> None:
-    """Invalide le cache de santé DDL en session afin de forcer une revérification au prochain appel."""
+    # Invalide le cache de santé DDL en session afin de forcer une revérification au prochain appel.
     if _has_script_run_ctx():
         st.session_state.pop(_DB_HEALTH_CACHE_KEY, None)
 
 
 def reset_db_connection_and_caches() -> None:
-    """Ferme et recrée le pool PostgreSQL, invalide check_db_health et purge tous les caches de données."""
+    # Ferme et recrée le pool PostgreSQL, invalide check_db_health et purge tous les caches de données.
     try:
         url = get_database_url()
         pool = _get_connection_pool(url)
@@ -394,12 +390,10 @@ def reset_db_connection_and_caches() -> None:
 
 
 def check_db_health(force_refresh: bool = False) -> tuple[bool, str, int]:
-    """Vérifie l'accessibilité de PostgreSQL et le déploiement du schéma Eval-IoT en 1 requête SQL.
-
- - Met en cache le résultat positif (db_ok=True) pendant 5 minutes en session Streamlit (0 ms par clic).
- - Un rechargement F5 ou un clic sur le badge de connexion dans la sidebar force une revérification immédiate.
- - Un résultat négatif (db_ok=False) n'est jamais mis en cache.
- """
+    # Vérifie l'accessibilité de PostgreSQL et le déploiement du schéma Eval-IoT en 1 requête SQL.
+    # - Met en cache le résultat positif (db_ok=True) pendant 5 minutes en session Streamlit (0 ms par clic).
+    # - Un rechargement F5 ou un clic sur le badge de connexion dans la sidebar force une revérification immédiate.
+    # - Un résultat négatif (db_ok=False) n'est jamais mis en cache.
     in_session = _has_script_run_ctx()
     if in_session and not force_refresh:
         cached = st.session_state.get(_DB_HEALTH_CACHE_KEY)

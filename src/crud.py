@@ -1,15 +1,13 @@
-"""Couche d'accès PostgreSQL transactionnelle, lectures natives et verrouillage optimiste.
-
-Respecte strictement:
-- Interdiction de modifier la clé naturelle d'une exécution + filtrage des occurrences par scénario.
-- Modes transactionnels 'replace' et 'append_new' sur detection et preuve avec verrouillage du parent.
-- Labels riches incluant #id_detection, VP/FP, emplacement et problème signalé.
-- Lectures directes via psycopg (zéro passage par query_df qui convertirait Decimal en float).
-- Utilisation systématique de IS NOT DISTINCT FROM sur les clés naturelles (benchmark.version NULL).
-- Verrouillage optimiste SELECT... FOR UPDATE + comparaison du db_snapshot_tuple + UPDATE partiel.
-- Construction SQL exclusivement via psycopg.sql.Identifier après validation par liste blanche.
-- Ajout strictement additif (ON CONFLICT DO NOTHING) dans insert_single_entity vs synchronisation dédiée.
-"""
+# Couche d'accès PostgreSQL transactionnelle, lectures natives et verrouillage optimiste.
+# Respecte strictement:
+# - Interdiction de modifier la clé naturelle d'une exécution + filtrage des occurrences par scénario.
+# - Modes transactionnels 'replace' et 'append_new' sur detection et preuve avec verrouillage du parent.
+# - Labels riches incluant #id_detection, VP/FP, emplacement et problème signalé.
+# - Lectures directes via psycopg (zéro passage par query_df qui convertirait Decimal en float).
+# - Utilisation systématique de IS NOT DISTINCT FROM sur les clés naturelles (benchmark.version NULL).
+# - Verrouillage optimiste SELECT... FOR UPDATE + comparaison du db_snapshot_tuple + UPDATE partiel.
+# - Construction SQL exclusivement via psycopg.sql.Identifier après validation par liste blanche.
+# - Ajout strictement additif (ON CONFLICT DO NOTHING) dans insert_single_entity vs synchronisation dédiée.
 
 from __future__ import annotations
 
@@ -76,14 +74,14 @@ _CHILD_PK_COL: dict[str, str] = {
 
 
 def _get_table_spec(table_name: str) -> TableSpec:
-    """Retourne le TableSpec après vérification de la liste blanche."""
+    # Retourne le TableSpec après vérification de la liste blanche.
     if table_name not in TABLE_SPECS:
         raise UnitImportError(f"Table non autorisée ou sans clé naturelle unique : {table_name!r}.")
     return TABLE_SPECS[table_name]
 
 
 def _build_natural_key_where_clause(natural_key_cols: tuple[str, ...]) -> sql.Composed:
-    """Construit une clause WHERE utilisant IS NOT DISTINCT FROM sur chaque colonne de la clé naturelle."""
+    # Construit une clause WHERE utilisant IS NOT DISTINCT FROM sur chaque colonne de la clé naturelle.
     parts = [
         sql.SQL("{col} IS NOT DISTINCT FROM %s").format(col=sql.Identifier(col))
         for col in natural_key_cols
@@ -91,14 +89,12 @@ def _build_natural_key_where_clause(natural_key_cols: tuple[str, ...]) -> sql.Co
     return sql.SQL(" AND ").join(parts)
 
 
-# ---------------------------------------------------------------------------
 # 1. Lectures natives (préservant Decimal et datetime)
-# ---------------------------------------------------------------------------
 def _fetch_table_snapshot_with_cursor(
-    cur: psycopg.Cursor[Any],
+    cur: psycopg.Cursor,
     spec: TableSpec,
-) -> dict[tuple[Any, ...], dict[str, Any]]:
-    """Lit toutes les lignes d'une table via un curseur actif en types natifs."""
+) -> dict:
+    # Lit toutes les lignes d'une table via un curseur actif en types natifs.
     select_cols = (spec.pk_col, *spec.db_cols)
     # Déduplication tout en préservant l'ordre (ex: benchmark_scenario où pk_col est dans natural_key_cols)
     unique_cols: list[str] = []
@@ -126,8 +122,8 @@ def _fetch_table_snapshot_with_cursor(
     return snapshot
 
 
-def fetch_table_snapshot(table_name: str) -> dict[tuple[Any, ...], dict[str, Any]]:
-    """Lit les lignes existantes d'une table indexées par clé naturelle canonique."""
+def fetch_table_snapshot(table_name: str) -> dict:
+    # Lit les lignes existantes d'une table indexées par clé naturelle canonique.
     spec = _get_table_spec(table_name)
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -136,8 +132,8 @@ def fetch_table_snapshot(table_name: str) -> dict[tuple[Any, ...], dict[str, Any
 
 def fetch_snapshots_for_table(
     table_name: str,
-) -> dict[str, dict[tuple[Any, ...], dict[str, Any]]]:
-    """Charge en une seule connexion le snapshot de la table cible et ceux de ses ParentRef."""
+) -> dict:
+    # Charge en une seule connexion le snapshot de la table cible et ceux de ses ParentRef.
     spec = _get_table_spec(table_name)
     tables_to_load: list[TableSpec] = [spec]
     for pref in spec.parent_refs:
@@ -156,7 +152,7 @@ def fetch_snapshots_for_table(
 @register_table_cache(tuple(ALLOWED_DISTINCT_COLUMNS.keys()))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_distinct_values(table_name: str, column_name: str) -> list[str]:
-    """Retourne la liste triée des valeurs distinctes non vides d'une colonne autorisée."""
+    # Retourne la liste triée des valeurs distinctes non vides d'une colonne autorisée.
     allowed_cols = ALLOWED_DISTINCT_COLUMNS.get(table_name)
     if allowed_cols is None or column_name not in allowed_cols:
         raise UnitImportError(
@@ -185,7 +181,7 @@ def fetch_distinct_values(table_name: str, column_name: str) -> list[str]:
 @register_table_cache(("occurrence_attendue", "detection"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_distinct_emplacements() -> list[str]:
-    """Retourne la liste triée des emplacements distincts (occurrence_attendue UNION detection) en 1 requête."""
+    # Retourne la liste triée des emplacements distincts (occurrence_attendue UNION detection) en 1 requête.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -212,13 +208,11 @@ def fetch_distinct_emplacements() -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------------------
-# Helpers dropdowns métier (labels riches, types Decimal natifs préservés)
-# ---------------------------------------------------------------------------
+# Listes déroulantes métier (labels complets et types Decimal natifs)
 @register_table_cache(("modele",))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_modeles() -> list[dict[str, Any]]:
-    """Charge les modèles avec leurs 3 tarifs Decimal natifs pour le pré-remplissage dynamique."""
+def fetch_dropdown_modeles() -> list:
+    # Charge les modèles avec leurs 3 tarifs Decimal natifs pour le pré-remplissage dynamique.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -263,8 +257,8 @@ def fetch_dropdown_modeles() -> list[dict[str, Any]]:
 
 @register_table_cache(("benchmark",))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_benchmarks() -> list[dict[str, Any]]:
-    """Charge la liste triée des benchmarks avec gestion de version nullable."""
+def fetch_dropdown_benchmarks() -> list:
+    # Charge la liste triée des benchmarks avec gestion de version nullable.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -293,8 +287,8 @@ def fetch_dropdown_benchmarks() -> list[dict[str, Any]]:
 
 @register_table_cache(("scenario",))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_scenarios() -> list[dict[str, Any]]:
-    """Charge la liste triée des scénarios IoT."""
+def fetch_dropdown_scenarios() -> list:
+    # Charge la liste triée des scénarios IoT.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -321,8 +315,8 @@ def fetch_dropdown_scenarios() -> list[dict[str, Any]]:
 
 @register_table_cache(("vulnerabilite",))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_vulnerabilites() -> list[dict[str, Any]]:
-    """Charge le catalogue trié des vulnérabilités."""
+def fetch_dropdown_vulnerabilites() -> list:
+    # Charge le catalogue trié des vulnérabilités.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -354,8 +348,8 @@ def fetch_dropdown_vulnerabilites() -> list[dict[str, Any]]:
 
 @register_table_cache(("modele", "scenario", "execution", "detection"))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_executions() -> list[dict[str, Any]]:
-    """Charge les exécutions avec id_scenario, nb_detections et label riche."""
+def fetch_dropdown_executions() -> list:
+    # Charge les exécutions avec id_scenario, nb_detections et label riche.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -410,8 +404,8 @@ def fetch_dropdown_executions() -> list[dict[str, Any]]:
 
 @register_table_cache(("vulnerabilite", "occurrence_attendue"))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_occurrences_for_scenario(id_scenario: int) -> list[dict[str, Any]]:
-    """Charge uniquement les occurrences attendues du scénario spécifié (protection anti-diamant)."""
+def fetch_occurrences_for_scenario(id_scenario: int) -> list:
+    # Charge uniquement les occurrences attendues du scénario spécifié (protection anti-diamant).
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -448,8 +442,8 @@ def fetch_occurrences_for_scenario(id_scenario: int) -> list[dict[str, Any]]:
 
 @register_table_cache(("detection", "preuve"))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_detections_for_execution(id_execution: int) -> list[dict[str, Any]]:
-    """Charge les détections d'une exécution avec label '#id_detection | VP/FP | emplacement: problème'."""
+def fetch_detections_for_execution(id_execution: int) -> list:
+    # Charge les détections d'une exécution avec label '#id_detection | VP/FP | emplacement: problème'.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -498,7 +492,7 @@ def fetch_detections_for_execution(id_execution: int) -> list[dict[str, Any]]:
 @register_table_cache(("benchmark", "scenario", "benchmark_scenario"))
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_benchmark_scenario_ids(id_benchmark: int) -> list[int]:
-    """Retourne les id_scenario actuellement associés à un benchmark."""
+    # Retourne les id_scenario actuellement associés à un benchmark.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -513,8 +507,8 @@ def fetch_benchmark_scenario_ids(id_benchmark: int) -> list[int]:
             return [int(r[0]) for r in cur.fetchall()]
 
 
-def fetch_existing_detections_for_execution(id_execution: int) -> list[dict[str, Any]]:
-    """Lit les détections existantes d'une exécution pour la déduplication Mode B."""
+def fetch_existing_detections_for_execution(id_execution: int) -> list:
+    # Lit les détections existantes d'une exécution pour la déduplication Mode B.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -545,8 +539,8 @@ def fetch_existing_detections_for_execution(id_execution: int) -> list[dict[str,
     ]
 
 
-def fetch_existing_preuves_for_detection(id_detection: int) -> list[dict[str, Any]]:
-    """Lit les preuves existantes d'une détection pour la déduplication Mode B."""
+def fetch_existing_preuves_for_detection(id_detection: int) -> list:
+    # Lit les preuves existantes d'une détection pour la déduplication Mode B.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -579,12 +573,8 @@ def fetch_existing_preuves_for_detection(id_detection: int) -> list[dict[str, An
     ]
 
 
-def fetch_global_detection_import_context() -> tuple[
-    dict[str, dict[str, Any]],
-    dict[int, list[dict[str, Any]]],
-    dict[int, list[dict[str, Any]]],
-]:
-    """Charge en une seule connexion le contexte complet pour l'import CSV global de détections."""
+def fetch_global_detection_import_context() -> tuple:
+    # Charge en une seule connexion le contexte complet pour l'import CSV global de détections.
     executions_by_sig: dict[str, dict[str, Any]] = {}
     occurrences_by_scenario: dict[int, list[dict[str, Any]]] = {}
     existing_detections_by_exec: dict[int, list[dict[str, Any]]] = {}
@@ -670,11 +660,8 @@ def fetch_global_detection_import_context() -> tuple[
     return executions_by_sig, occurrences_by_scenario, existing_detections_by_exec
 
 
-def fetch_global_preuve_import_context() -> tuple[
-    dict[str, int],
-    dict[int, list[dict[str, Any]]],
-]:
-    """Charge en une seule connexion le contexte complet pour l'import CSV global de preuves."""
+def fetch_global_preuve_import_context() -> tuple:
+    # Charge en une seule connexion le contexte complet pour l'import CSV global de preuves.
     detections_by_full_sig: dict[str, int] = {}
     existing_preuves_by_det: dict[int, list[dict[str, Any]]] = {}
 
@@ -743,14 +730,12 @@ def fetch_global_preuve_import_context() -> tuple[
     return detections_by_full_sig, existing_preuves_by_det
 
 
-# ---------------------------------------------------------------------------
 # 2. Validation et opérations unitaires (formulaires manuels)
-# ---------------------------------------------------------------------------
 def _validate_and_normalize_entity_values(
     spec: TableSpec,
-    values: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Valide et normalise un dictionnaire de colonnes DB pour une entité à clé unique."""
+    values: dict,
+) -> dict:
+    # Valide et normalise un dictionnaire de colonnes DB pour une entité à clé unique.
     for safe_col in spec.safe_label_cols:
         if safe_col in values:
             validate_safe_label(values.get(safe_col), safe_col)
@@ -795,12 +780,10 @@ def _validate_and_normalize_entity_values(
 
 def inspect_single_entity(
     table_name: str,
-    values: Mapping[str, Any],
+    values: dict,
 ) -> UnitRowPlan:
-    """Compare un enregistrement issu d'un formulaire manuel contre PostgreSQL (INSERT / identique / UPDATE).
-
- Utilise IS NOT DISTINCT FROM sur la clé naturelle et normalise les types.
- """
+    # Compare un enregistrement issu d'un formulaire manuel contre PostgreSQL (INSERT / identique / UPDATE).
+    # Utilise IS NOT DISTINCT FROM sur la clé naturelle et normalise les types.
     spec = _get_table_spec(table_name)
     clean_values = _validate_and_normalize_entity_values(spec, values)
     natural_key = tuple(clean_values[col] for col in spec.natural_key_cols)
@@ -889,9 +872,9 @@ def inspect_single_entity(
 
 def _validate_child_entity_values(
     table_name: str,
-    values: Mapping[str, Any],
-) -> dict[str, Any]:
-    """Valide et normalise un enregistrement unitaire pour detection ou preuve."""
+    values: dict,
+) -> dict:
+    # Valide et normalise un enregistrement unitaire pour detection ou preuve.
     if table_name == "detection":
         emp = blank_to_none(values.get("emplacement_signale"))
         sev = blank_to_none(values.get("severite_estimee"))
@@ -947,12 +930,12 @@ def _validate_child_entity_values(
 
 def insert_single_entity(
     table_name: str,
-    values: Mapping[str, Any],
+    values: dict,
     *,
-    extra_scenario_ids: Iterable[int] | None = None,
-    extra_benchmark_ids: Iterable[int] | None = None,
+    extra_scenario_ids: list | None = None,
+    extra_benchmark_ids: list | None = None,
 ) -> int | tuple[int, int]:
-    """Insère un enregistrement unitaire de façon paramétrée et gère les liaisons N:N additives."""
+    # Insère un enregistrement unitaire de façon paramétrée et gère les liaisons N:N additives.
     if table_name in TABLE_SPECS:
         spec = TABLE_SPECS[table_name]
         clean_values = _validate_and_normalize_entity_values(spec, values)
@@ -1024,8 +1007,8 @@ def insert_single_entity(
     return new_id
 
 
-def add_benchmark_scenario_links(pairs: Iterable[tuple[int, int]]) -> int:
-    """Insère un lot de liaisons N:N benchmark_scenario en 1 transaction et retourne le nombre ajouté."""
+def add_benchmark_scenario_links(pairs: list) -> int:
+    # Insère un lot de liaisons N:N benchmark_scenario en 1 transaction et retourne le nombre ajouté.
     unique_pairs: list[tuple[int, int]] = []
     seen: set[tuple[int, int]] = set()
     for bid, sid in pairs:
@@ -1068,10 +1051,10 @@ def update_single_entity_optimistic(
     table_name: str,
     db_pk: int,
     diffs: list[FieldDiff],
-    expected_snapshot: tuple[Any, ...],
+    expected_snapshot: tuple,
     mutable_cols: tuple[str, ...] | None = None,
 ) -> None:
-    """Met à jour uniquement les colonnes modifiées après verrouillage optimiste SELECT... FOR UPDATE."""
+    # Met à jour uniquement les colonnes modifiées après verrouillage optimiste SELECT... FOR UPDATE.
     spec = _get_table_spec(table_name)
     if not diffs:
         return
@@ -1137,9 +1120,9 @@ def update_single_entity_optimistic(
 
 def sync_benchmark_scenarios(
     id_benchmark: int,
-    target_scenario_ids: Iterable[int],
+    target_scenario_ids: list,
 ) -> tuple[int, int]:
-    """Synchronise la liste complète des scénarios d'un benchmark en lot."""
+    # Synchronise la liste complète des scénarios d'un benchmark en lot.
     bench_id = int(id_benchmark)
     target_set = {int(sid) for sid in target_scenario_ids}
 
@@ -1186,14 +1169,12 @@ def sync_benchmark_scenarios(
     return (len(to_add), len(to_remove))
 
 
-# ---------------------------------------------------------------------------
 # 3. Exécution atomique d'un plan CSV unitaire
-# ---------------------------------------------------------------------------
 def execute_unit_batch_plan(
     plan: PreAnalysisPlan,
-    selected_update_keys: set[tuple[Any, ...]] | None = None,
+    selected_update_keys: set | None = None,
 ) -> dict[str, int]:
-    """Exécute un PreAnalysisPlan dans une transaction atomique unique en lot."""
+    # Exécute un PreAnalysisPlan dans une transaction atomique unique en lot.
     if plan.has_blocking_issues:
         raise UnitImportError(
             "Exécution refusée : le plan de pré-analyse comporte des erreurs ou des parents manquants."
@@ -1242,7 +1223,7 @@ def execute_unit_batch_plan(
 
     with db_transaction() as conn:
         with conn.cursor() as cur:
-            # 1. Traitement du Panier 1 (INSERT) avec vérification anti-TOCTOU
+            # 1. Insertions (vérifie qu'aucun doublon n'a été créé entre-temps)
             if plan.to_insert:
                 if len(plan.to_insert) == 1:
                     rp = plan.to_insert[0]
@@ -1374,10 +1355,10 @@ def _extract_child_batch_rows(
     table_name: str,
     parent_fk_col: str,
     parent_id: int,
-    plan_rows: PreAnalysisPlan | Iterable[UnitRowPlan | Mapping[str, Any]],
+    plan_rows: Any,
     mode: Literal["replace", "append_new"],
-) -> tuple[list[dict[str, Any]], int]:
-    """Extrait les dictionnaires de lignes à insérer et le compteur de lignes ignorées selon le mode."""
+) -> tuple:
+    # Extrait les dictionnaires de lignes à insérer et le compteur de lignes ignorées selon le mode.
     if mode not in ("replace", "append_new"):
         raise UnitImportError(f"Mode d'import invalide : {mode!r} (attendu : 'replace' ou 'append_new').")
 
@@ -1430,10 +1411,10 @@ def _extract_child_batch_rows(
 
 def execute_detection_batch_import(
     id_execution: int,
-    plan_rows: PreAnalysisPlan | Iterable[UnitRowPlan | Mapping[str, Any]],
+    plan_rows: Any,
     mode: Literal["replace", "append_new"],
 ) -> dict[str, int]:
-    """Importe un lot de détections pour une exécution en mode 'replace' (Mode A) ou 'append_new' (Mode B)."""
+    # Importe un lot de détections pour une exécution en mode 'replace' (Mode A) ou 'append_new' (Mode B).
     exec_id = int(id_execution)
     rows_to_insert, skipped = _extract_child_batch_rows(
         "detection", "id_execution", exec_id, plan_rows, mode
@@ -1479,10 +1460,10 @@ def execute_detection_batch_import(
 
 def execute_preuve_batch_import(
     id_detection: int,
-    plan_rows: PreAnalysisPlan | Iterable[UnitRowPlan | Mapping[str, Any]],
+    plan_rows: Any,
     mode: Literal["replace", "append_new"],
 ) -> dict[str, int]:
-    """Importe un lot de preuves pour une détection en mode 'replace' (Mode A) ou 'append_new' (Mode B)."""
+    # Importe un lot de preuves pour une détection en mode 'replace' (Mode A) ou 'append_new' (Mode B).
     det_id = int(id_detection)
     rows_to_insert, skipped = _extract_child_batch_rows(
         "preuve", "id_detection", det_id, plan_rows, mode
@@ -1530,7 +1511,7 @@ def execute_multi_detection_batch_import(
     plan: PreAnalysisPlan,
     mode: Literal["replace", "append_new"],
 ) -> dict[str, int]:
-    """Importe un lot multi-exécutions de détections en mode 'replace' (Mode A) ou 'append_new' (Mode B)."""
+    # Importe un lot multi-exécutions de détections en mode 'replace' (Mode A) ou 'append_new' (Mode B).
     if plan.has_blocking_issues:
         raise UnitImportError("Impossible d'exécuter un plan contenant des erreurs.")
 
@@ -1591,7 +1572,7 @@ def execute_multi_preuve_batch_import(
     plan: PreAnalysisPlan,
     mode: Literal["replace", "append_new"],
 ) -> dict[str, int]:
-    """Importe un lot multi-détections de preuves en mode 'replace' (Mode A) ou 'append_new' (Mode B)."""
+    # Importe un lot multi-détections de preuves en mode 'replace' (Mode A) ou 'append_new' (Mode B).
     if plan.has_blocking_issues:
         raise UnitImportError("Impossible d'exécuter un plan contenant des erreurs.")
 
@@ -1648,13 +1629,11 @@ def execute_multi_preuve_batch_import(
     return {"inserted": inserted, "deleted": deleted, "skipped": skipped}
 
 
-# ---------------------------------------------------------------------------
-# 4. Dropdowns complémentaires et suppression sécurisée avec analyse d'impact
-# ---------------------------------------------------------------------------
+# 4. Listes complémentaires et suppression sécurisée avec analyse d'impact
 @register_table_cache(("benchmark", "scenario", "benchmark_scenario"))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_benchmark_scenarios() -> list[dict[str, Any]]:
-    """Charge les associations N:N benchmark <-> scenario avec labels riches."""
+def fetch_dropdown_benchmark_scenarios() -> list:
+    # Charge les associations N:N benchmark <-> scenario avec labels riches.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1700,8 +1679,8 @@ def fetch_dropdown_benchmark_scenarios() -> list[dict[str, Any]]:
 
 @register_table_cache(("scenario", "vulnerabilite", "occurrence_attendue", "detection"))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_dropdown_occurrences() -> list[dict[str, Any]]:
-    """Charge les occurrences attendues avec scénario, vulnérabilité et nombre de détections liées."""
+def fetch_dropdown_occurrences() -> list:
+    # Charge les occurrences attendues avec scénario, vulnérabilité et nombre de détections liées.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1747,8 +1726,8 @@ def fetch_dropdown_occurrences() -> list[dict[str, Any]]:
 
 @register_table_cache(("preuve",))
 @st.cache_data(ttl=120, show_spinner=False)
-def fetch_preuves_for_detection(id_detection: int) -> list[dict[str, Any]]:
-    """Charge les preuves d'une détection avec label riche incluant #id_preuve, outil, statut et horodatage."""
+def fetch_preuves_for_detection(id_detection: int) -> list:
+    # Charge les preuves d'une détection avec label riche incluant #id_preuve, outil, statut et horodatage.
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1819,7 +1798,7 @@ _DELETE_AFFECTED_TABLES: dict[str, tuple[str, ...]] = {
 
 @dataclass
 class DeleteImpactPlan:
-    """Plan d'analyse d'impact préalable à la suppression d'une ligne (RESTRICT / CASCADE / SET NULL)."""
+    # Plan d'analyse d'impact préalable à la suppression d'une ligne (RESTRICT / CASCADE / SET NULL).
 
     exists: bool
     target_label: str
@@ -1835,25 +1814,25 @@ class DeleteImpactPlan:
 
     @property
     def total_cascade_rows(self) -> int:
-        """Nombre total de lignes enfants supprimées en cascade."""
+        # Nombre total de lignes enfants supprimées en cascade.
         return sum(int(v) for v in self.cascade_counts.values())
 
     @property
     def total_set_null_rows(self) -> int:
-        """Nombre total de lignes détachées via ON DELETE SET NULL."""
+        # Nombre total de lignes détachées via ON DELETE SET NULL.
         return sum(int(v) for v in self.set_null_counts.values())
 
     @property
     def total_dependent_rows(self) -> int:
-        """Nombre total de lignes dépendantes touchées (CASCADE + SET NULL)."""
+        # Nombre total de lignes dépendantes touchées (CASCADE + SET NULL).
         return self.total_cascade_rows + self.total_set_null_rows
 
 
 def _normalize_delete_target(
     table_name: str,
     target_pk: int | tuple[int, int],
-) -> tuple[tuple[str, ...], int | tuple[int, int], tuple[int, ...]]:
-    """Valide la table sur liste blanche et normalise la clé primaire cible."""
+) -> tuple:
+    # Valide la table sur liste blanche et normalise la clé primaire cible.
     pk_cols = _DELETE_TABLE_PK_COLS.get(table_name)
     if pk_cols is None:
         raise UnitImportError(
@@ -1890,7 +1869,7 @@ def _normalize_delete_target(
 
 
 def _build_pk_where_clause(pk_cols: tuple[str, ...]) -> sql.Composed:
-    """Construit une clause WHERE paramétrée sur la clé primaire avec psycopg.sql.Identifier."""
+    # Construit une clause WHERE paramétrée sur la clé primaire avec psycopg.sql.Identifier.
     parts = [
         sql.SQL("{col} = %s").format(col=sql.Identifier(col))
         for col in pk_cols
@@ -1899,11 +1878,11 @@ def _build_pk_where_clause(pk_cols: tuple[str, ...]) -> sql.Composed:
 
 
 def _fetch_delete_target_label(
-    cur: psycopg.Cursor[Any],
+    cur: psycopg.Cursor,
     table_name: str,
     norm_pk: int | tuple[int, int],
 ) -> str | None:
-    """Lit la ligne cible en base et construit un libellé riche, ou None si absente."""
+    # Lit la ligne cible en base et construit un libellé riche, ou None si absente.
     if table_name == "modele":
         cur.execute(
             "SELECT id_modele, nom_modele, version, editeur, mode_utilisation FROM modele WHERE id_modele = %s;",
@@ -2032,12 +2011,12 @@ def _fetch_delete_target_label(
 
 
 def _compute_delete_impact_with_cursor(
-    cur: psycopg.Cursor[Any],
+    cur: psycopg.Cursor,
     table_name: str,
     norm_pk: int | tuple[int, int],
     target_label: str,
 ) -> DeleteImpactPlan:
-    """Calcule les blocages RESTRICT, cascades CASCADE et impacts SET NULL via un curseur actif."""
+    # Calcule les blocages RESTRICT, cascades CASCADE et impacts SET NULL via un curseur actif.
     blocking_reasons: list[str] = []
     restrict_counts: dict[str, int] = {}
     cascade_counts: dict[str, int] = {}
@@ -2216,7 +2195,7 @@ def inspect_delete_impact(
     table_name: str,
     target_pk: int | tuple[int, int],
 ) -> DeleteImpactPlan:
-    """Analyse l'impact SQL exact (RESTRICT / CASCADE / SET NULL) avant suppression d'une ligne cible."""
+    # Analyse l'impact SQL exact (RESTRICT / CASCADE / SET NULL) avant suppression d'une ligne cible.
     _, norm_pk, _ = _normalize_delete_target(table_name, target_pk)
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -2231,9 +2210,9 @@ def inspect_delete_impact(
 def execute_delete_with_guard(
     table_name: str,
     target_pk: int | tuple[int, int],
-    expected_impact_signature: tuple[Any, ...],
+    expected_impact_signature: tuple,
 ) -> dict[str, int]:
-    """Supprime une ligne dans une transaction atomique après verrouillage FOR UPDATE et contrôle anti-TOCTOU."""
+    # Supprime une ligne dans une transaction atomique après verrouillage FOR UPDATE et vérification de concurrence.
     pk_cols, norm_pk, pk_params = _normalize_delete_target(table_name, target_pk)
     where_clause = _build_pk_where_clause(pk_cols)
 

@@ -1,4 +1,4 @@
-"""Charte graphique éditoriale Artificial Analysis (Light Mode): Onglets pilules & Sidebar propre."""
+# Thème visuel clair inspiré d'Artificial Analysis (style CSS, palettes et composants).
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from src.ui.logos import get_lucide_svg, get_provider_logo_html, resolve_provide
 
 _CONTAINER_SUPPORTS_HORIZONTAL = "horizontal" in inspect.signature(st.container).parameters
 
-# Palette éditoriale par éditeur officiel sur fond blanc #FFFFFF
+# Palette de couleurs par éditeur sur fond blanc #FFFFFF
 AA_PALETTE: list[str] = [
     "#18181B",  # OpenAI Charcoal
     "#C27D63",  # Anthropic Terracotta
@@ -107,8 +107,8 @@ FONT_STACK = "'suisseIntl', 'Inter', ui-sans-serif, system-ui, -apple-system, sa
 MONO_STACK = "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace"
 
 
-def build_provider_color_map(editors: Iterable[str]) -> dict[str, str]:
-    """Construit une table éditeur -> couleur avec allocation déterministe sans remise pour les inconnus."""
+def build_provider_color_map(editors: list) -> dict[str, str]:
+    # Construit une table éditeur -> couleur avec allocation déterministe sans remise pour les inconnus.
     mapping: dict[str, str] = {}
     unknown_keys: set[str] = set()
     raw_by_low: dict[str, list[str]] = {}
@@ -141,9 +141,9 @@ def build_provider_color_map(editors: Iterable[str]) -> dict[str, str]:
 
 def get_provider_color(
     editeur: str,
-    color_map: Mapping[str, str] | None = None,
+    color_map: dict | None = None,
 ) -> str:
-    """Retourne la couleur hex officielle de l'éditeur (ou une couleur sans collision si inconnu)."""
+    # Retourne la couleur hex officielle de l'éditeur (ou une couleur sans collision si inconnu).
     if not editeur:
         return FALLBACK_OVERFLOW_COLOR
     raw_str = str(editeur).strip()
@@ -165,7 +165,7 @@ def get_provider_color(
 
 
 def inject_aa_theme() -> None:
-    """Injecte le design system éditorial clair d'Artificial Analysis."""
+    # Injecte le CSS du thème clair dans la page Streamlit.
     st.markdown(
         f"""
         <style>
@@ -376,7 +376,7 @@ def inject_aa_theme() -> None:
             max-width: 1440px;
         }}
 
-        /* En-tête applicatif éditorial */
+        /* En-tête principal */
         .aa-hero {{
             display: flex;
             flex-wrap: wrap;
@@ -406,7 +406,7 @@ def inject_aa_theme() -> None:
             margin-top: 0.22rem;
         }}
 
-        /* Cartes KPI blanches épurées */
+        /* Cartes KPI */
         .aa-kpi-card {{
             position: relative;
             box-sizing: border-box;
@@ -1050,7 +1050,7 @@ def inject_aa_theme() -> None:
 
 
 def render_badge(text: str, tone: str = "neutral") -> str:
-    """Construit le HTML d'un badge pilule sécurisé avec troncature propre et infobulle complète."""
+    # Construit le HTML d'un badge pilule sécurisé avec troncature propre et infobulle complète.
     safe_text = html.escape(text, quote=True)
     tone_cls = (
         f"aa-badge-{tone}"
@@ -1065,7 +1065,7 @@ def render_badge(text: str, tone: str = "neutral") -> str:
 
 
 def render_sync_badge(label: str = "Base Neon synchronisée - PostgreSQL 16") -> None:
-    """Affiche le badge de synchronisation PostgreSQL 16 dans la sidebar (sans URL brute)."""
+    # Affiche le badge de synchronisation PostgreSQL 16 dans la sidebar (sans URL brute).
     st.markdown(
         f"""
         <div class="aa-sync-badge">
@@ -1084,7 +1084,7 @@ def render_kpi_card(
     badge: str = "",
     badge_tone: str = "purple",
 ) -> None:
-    """Affiche une carte KPI claire avec bordure fine et typographie tabular-nums."""
+    # Affiche une carte KPI claire avec bordure fine et typographie tabular-nums.
     badge_html = render_badge(badge, badge_tone) if badge else ""
     safe_label = html.escape(label, quote=True)
     safe_value = html.escape(value, quote=True)
@@ -1102,7 +1102,7 @@ def render_kpi_card(
 
 
 def render_scroll_anchor(anchor_id: str) -> None:
-    """Place une ancre HTML invisible (avec marge haute) pour le scroll automatique fluide."""
+    # Place une ancre HTML invisible (avec marge haute) pour le scroll automatique fluide.
     safe_id = html.escape(anchor_id, quote=True)
     st.markdown(
         f'<div id="{safe_id}" style="scroll-margin-top: 4rem; height: 0; margin: 0; padding: 0;"></div>',
@@ -1111,7 +1111,7 @@ def render_scroll_anchor(anchor_id: str) -> None:
 
 
 def trigger_scroll_to_anchor(anchor_id: str, nonce: Any = None) -> None:
-    """Déclenche un défilement fluide (scrollIntoView) vers une ancre HTML via components.html."""
+    # Déclenche un défilement fluide (scrollIntoView) vers une ancre HTML via components.html.
     import streamlit.components.v1 as components
 
     safe_id = json.dumps(str(anchor_id))
@@ -1157,7 +1157,7 @@ def build_help_tip_html(
     *,
     placement: HelpPlacement = "right",
 ) -> str:
-    """Construit le HTML du composant unifié d'icône '?' et de son infobulle positionnée."""
+    # Construit le HTML du composant unifié d'icône '?' et de son infobulle positionnée.
     if not help_text:
         return ""
     safe_tip = html.escape(help_text, quote=True)
@@ -1178,7 +1178,7 @@ def render_sidebar_heading(
     icon: str = "database",
     help_text: str | None = None,
 ) -> None:
-    """Affiche un titre de section dans la sidebar avec l'icône '?' unifiée ouvrant au-dessus."""
+    # Affiche un titre de section dans la sidebar avec l'icône '?' unifiée ouvrant au-dessus.
     svg_html = get_lucide_svg(icon, size=17, color="#18181B")
     tip_html = build_help_tip_html(help_text, placement="sidebar-top")
     st.markdown(
@@ -1196,7 +1196,7 @@ def render_toggle_with_help(
     placement: HelpPlacement = "right",
     icon_prefix: str = "",
 ) -> bool:
-    """Affiche un st.toggle accompagné de l'icône '?' unifiée sans recourir au tooltip natif débordant."""
+    # Affiche un st.toggle accompagné de l'icône '?' unifiée sans recourir au tooltip natif débordant.
     tip_html = build_help_tip_html(help_text, placement=placement)
     if placement == "sidebar-bottom":
         if _CONTAINER_SUPPORTS_HORIZONTAL:
@@ -1258,7 +1258,7 @@ def render_section_title(
     help_text: str | None = None,
     help_placement: HelpPlacement = "right",
 ) -> None:
-    """Affiche un intertitre de section avec icône vectorielle monochrome Lucide et info-bulle unifiée."""
+    # Affiche un intertitre de section avec icône vectorielle monochrome Lucide et info-bulle unifiée.
     svg_html = get_lucide_svg(icon, size=17, color="#18181B")
     tip_html = build_help_tip_html(help_text, placement=help_placement)
     st.markdown(
@@ -1268,7 +1268,7 @@ def render_section_title(
 
 
 def render_chart_caption(text: str) -> None:
-    """Affiche un sous-titre explicatif métier sous un graphique."""
+    # Affiche un sous-titre explicatif métier sous un graphique.
     st.markdown(
         f'<div class="aa-chart-note">{html.escape(text)}</div>',
         unsafe_allow_html=True,
@@ -1281,7 +1281,7 @@ def render_empty_state_import_notice(
     link_label: str = "l'onglet Ajout de données",
     suffix_text: str = ".",
 ) -> None:
-    """Affiche un bandeau d'information avec lien cliquable direct vers la page Ajout de données."""
+    # Affiche un bandeau d'information avec lien cliquable direct vers la page Ajout de données.
     safe_prefix = html.escape(prefix_text)
     safe_link = html.escape(link_label)
     safe_suffix = html.escape(suffix_text)
@@ -1296,10 +1296,10 @@ def render_empty_state_import_notice(
 
 
 def render_focus_model_banner(
-    focus_cards: list[dict[str, str]],
-    color_map: Mapping[str, str] | None = None,
+    focus_cards: list,
+    color_map: dict | None = None,
 ) -> None:
-    """Affiche la bande de fiches modèles avec vrais logos éditeurs SVG et rang en mode Focus comparatif."""
+    # Affiche la bande de fiches modèles avec vrais logos éditeurs SVG et rang en mode Focus comparatif.
     if not focus_cards:
         return
     chips_html: list[str] = []

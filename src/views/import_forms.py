@@ -1,10 +1,8 @@
-"""Formulaires manuels d'ajout et de mise à jour unitaire pour les 9 tables du schéma Eval-IoT.
-
-Optimisé pour une réactivité instantanée:
-- Les champs de saisie texte/numériques sont regroupés dans un `st.form` pour éviter tout rerun pendant la frappe.
-- Seuls les sélecteurs parents à dépendance dynamique sont placés au-dessus du `st.form`.
-- Les requêtes de listes déroulantes et d'autocomplétion sont mises en cache en mémoire (@st.cache_data) et invalidées après chaque écriture.
-"""
+# Formulaires manuels d'ajout et de mise à jour unitaire pour les 9 tables du schéma Eval-IoT.
+# Optimisé pour une réactivité instantanée:
+# - Les champs de saisie texte/numériques sont regroupés dans un `st.form` pour éviter tout rerun pendant la frappe.
+# - Seuls les sélecteurs parents à dépendance dynamique sont placés au-dessus du `st.form`.
+# - Les requêtes de listes déroulantes et d'autocomplétion sont mises en cache en mémoire (@st.cache_data) et invalidées après chaque écriture.
 
 from __future__ import annotations
 
@@ -116,12 +114,12 @@ DEFAULT_CONTEXT_WINDOW: int = 131_072
 
 
 def format_context_window_option(tokens: int) -> str:
-    """Formate une taille de fenêtre de contexte avec séparateur de milliers français (ex. '131 072')."""
+    # Formate une taille de fenêtre de contexte avec séparateur de milliers français (ex. '131 072').
     return f"{int(tokens):,}".replace(",", " ")
 
 
-def build_context_window_options(current_tokens: int | None = None) -> tuple[list[str], int]:
-    """Construit la liste ordonnée des paliers de contexte (paliers standards + valeur courante si hors palier)."""
+def build_context_window_options(current_tokens: int | None = None) -> tuple:
+    # Construit la liste ordonnée des paliers de contexte (paliers standards + valeur courante si hors palier).
     target = int(current_tokens) if current_tokens is not None and int(current_tokens) >= 1 else DEFAULT_CONTEXT_WINDOW
     values: list[int] = list(STANDARD_CONTEXT_WINDOWS)
     if target not in values:
@@ -136,7 +134,7 @@ def parse_context_window_tokens(
     *,
     field_name: str = "taille_contexte_tokens",
 ) -> int:
-    """Parse et valide une taille de fenêtre de contexte (entier ou chaîne formatée comme '131 072')."""
+    # Parse et valide une taille de fenêtre de contexte (entier ou chaîne formatée comme '131 072').
     if isinstance(raw_val, bool):
         raise UnitImportError("Taille de contexte invalide : booléen non autorisé.")
     if raw_val is None:
@@ -171,7 +169,7 @@ def render_context_window_selectbox(
     default_tokens: int | None,
     key: str,
 ) -> Any:
-    """Affiche un sélecteur de paliers standards de fenêtre de contexte avec saisie libre autorisée."""
+    # Affiche un sélecteur de paliers standards de fenêtre de contexte avec saisie libre autorisée.
     options_str, default_idx = build_context_window_options(default_tokens)
     return st.selectbox(
         label,
@@ -188,7 +186,7 @@ def _merge_distinct_options(
     defaults: tuple[str, ...] = (),
     prefill_val: str | None = None,
 ) -> list[str]:
-    """Fusionne les valeurs distinctes en base avec des suggestions canoniques sans doublon de casse."""
+    # Fusionne les valeurs distinctes en base avec des suggestions canoniques sans doublon de casse.
     merged: list[str] = []
     seen_lower: set[str] = set()
 
@@ -211,7 +209,7 @@ def _render_autocomplete_selectbox(
     key: str,
     placeholder: str = "Choisir ou saisir...",
 ) -> str | None:
-    """Affiche un st.selectbox avec accept_new_options=True et normalise la casse."""
+    # Affiche un st.selectbox avec accept_new_options=True et normalise la casse.
     clean_prefill = resolve_canonical_option(prefill_val, options)
     full_options = _merge_distinct_options(options, prefill_val=clean_prefill)
 
@@ -244,7 +242,7 @@ def _format_diff_val(val: Any) -> str:
 
 
 def _parse_default_datetime(val: Any) -> datetime | None:
-    """Convertit un pré-remplissage (datetime ou chaîne ISO) en datetime naïf sans microsecondes."""
+    # Convertit un pré-remplissage (datetime ou chaîne ISO) en datetime naïf sans microsecondes.
     if val is None:
         return None
     if isinstance(val, datetime):
@@ -263,7 +261,7 @@ def _render_datetime_picker(
     key_prefix: str,
     disabled: bool = False,
 ) -> datetime | None:
-    """Affiche une paire (st.date_input, st.time_input) imposant un format date + heure valide."""
+    # Affiche une paire (st.date_input, st.time_input) imposant un format date + heure valide.
     c_d, c_t = st.columns([1.25, 1.0])
     with c_d:
         picked_date = st.date_input(
@@ -288,14 +286,14 @@ def _render_datetime_picker(
 
 def _handle_inspect_and_submit(
     table_name: str,
-    payload: dict[str, Any],
+    payload: dict,
     *,
     key_prefix: str,
     extra_scenario_ids: list[int] | None = None,
     extra_benchmark_ids: list[int] | None = None,
-    on_saved: Callable[[], None] | None = None,
+    on_saved: Callable | None = None,
 ) -> None:
-    """Exécute inspect_single_entity et déclenche soit l'ajout immédiat, soit l'affichage des modifications."""
+    # Exécute inspect_single_entity et déclenche soit l'ajout immédiat, soit l'affichage des modifications.
     pending_key = f"{key_prefix}_{table_name}_pending_plan"
     flash_key = f"{key_prefix}_{table_name}_flash_msg"
     table_label = _TABLE_LABELS.get(table_name, table_name)
@@ -370,9 +368,9 @@ def _render_pending_update_confirmation(
     table_name: str,
     *,
     key_prefix: str,
-    on_saved: Callable[[], None] | None = None,
+    on_saved: Callable | None = None,
 ) -> None:
-    """Affiche le panneau de confirmation de mise à jour si un enregistrement existant a été modifié."""
+    # Affiche le panneau de confirmation de mise à jour si un enregistrement existant a été modifié.
     pending_key = f"{key_prefix}_{table_name}_pending_plan"
     flash_key = f"{key_prefix}_{table_name}_flash_msg"
     table_label = _TABLE_LABELS.get(table_name, table_name)
@@ -471,13 +469,11 @@ def _render_pending_update_confirmation(
                 st.error("Erreur d'enregistrement : " + translate_db_error(exc))
 
 
-# ---------------------------------------------------------------------------
 # Formulaires par table (9 tables)
-# ---------------------------------------------------------------------------
 def _render_form_modele(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
     existing_editors = fetch_distinct_values("modele", "editeur")
 
@@ -604,9 +600,9 @@ def _render_form_modele(
 
 
 def _render_form_benchmark(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
     scenarios = fetch_dropdown_scenarios()
     scen_map = {s["id_scenario"]: s["label"] for s in scenarios}
@@ -658,9 +654,9 @@ def _render_form_benchmark(
 
 
 def _render_form_scenario(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
     benchmarks = fetch_dropdown_benchmarks()
     bench_map = {b["id_benchmark"]: b["label"] for b in benchmarks}
@@ -732,9 +728,9 @@ def _render_form_scenario(
 
 
 def _render_form_vulnerabilite(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
     existing_cats = fetch_distinct_values("vulnerabilite", "categorie")
     sev_options = ["faible", "moyenne", "haute", "critique"]
@@ -807,11 +803,11 @@ def _render_form_vulnerabilite(
 
 
 def _render_form_benchmark_scenario(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
-    """Écran dédié de synchronisation complète Benchmark ↔ Scénario."""
+    # Écran dédié de synchronisation complète Benchmark ↔ Scénario.
     benchmarks = fetch_dropdown_benchmarks()
     scenarios = fetch_dropdown_scenarios()
 
@@ -876,7 +872,7 @@ def _render_form_benchmark_scenario(
 
 @dataclass(frozen=True)
 class OccurrenceParentCheck:
-    """Résultat de résolution des parents (scénario et vulnérabilité) du formulaire d'occurrence attendue."""
+    # Résultat de résolution des parents (scénario et vulnérabilité) du formulaire d'occurrence attendue.
 
     id_scenario: int | None
     id_vuln: int | None
@@ -885,7 +881,7 @@ class OccurrenceParentCheck:
 
 
 def _manual_missing_parent_md5(parent_table: str, raw_value: str) -> str:
-    """Construit un hash MD5 déterministe pour la clé du bouton/modale de création rapide d'un parent."""
+    # Construit un hash MD5 déterministe pour la clé du bouton/modale de création rapide d'un parent.
     raw = f"{parent_table}:{raw_value.strip().lower()}".encode("utf-8")
     return hashlib.md5(raw).hexdigest()[:10]
 
@@ -893,10 +889,10 @@ def _manual_missing_parent_md5(parent_table: str, raw_value: str) -> str:
 def inspect_occurrence_form_parents(
     raw_scen: Any,
     raw_vuln: Any,
-    scenarios: list[dict[str, Any]],
-    vulns: list[dict[str, Any]],
+    scenarios: list,
+    vulns: list,
 ) -> OccurrenceParentCheck:
-    """Analyse le scénario et la vulnérabilité saisis afin de distinguer champs vides et parents manquants."""
+    # Analyse le scénario et la vulnérabilité saisis afin de distinguer champs vides et parents manquants.
     scen_by_label = {s["label"]: int(s["id_scenario"]) for s in scenarios}
     scen_by_label_low = {s["label"].lower(): int(s["id_scenario"]) for s in scenarios}
     scen_by_nom_low = {str(s["nom"]).strip().lower(): int(s["id_scenario"]) for s in scenarios}
@@ -969,10 +965,10 @@ def inspect_occurrence_form_parents(
 def resolve_occurrence_form_parents(
     raw_scen: Any,
     raw_vuln: Any,
-    scenarios: list[dict[str, Any]],
-    vulns: list[dict[str, Any]],
+    scenarios: list,
+    vulns: list,
 ) -> tuple[int, int]:
-    """Résout et valide le scénario et la vulnérabilité existants pour une occurrence attendue."""
+    # Résout et valide le scénario et la vulnérabilité existants pour une occurrence attendue.
     check = inspect_occurrence_form_parents(raw_scen, raw_vuln, scenarios, vulns)
     if check.id_scenario is None:
         for mp in check.missing_parents:
@@ -996,14 +992,14 @@ def resolve_occurrence_form_parents(
 def _open_manual_missing_parent_dialog(
     *,
     parent_table: str,
-    prefill_values: dict[str, Any],
+    prefill_values: dict,
     md5_key: str,
     target_widget_key: str,
     missing_state_key: str,
     preselect_state_key: str,
     quick_flash_key: str,
 ) -> None:
-    """Modale @st.dialog pré-remplie permettant de créer un parent manquant depuis un formulaire manuel."""
+    # Modale @st.dialog pré-remplie permettant de créer un parent manquant depuis un formulaire manuel.
     table_label = _TABLE_LABELS.get(parent_table, parent_table)
     st.caption(
         f"Enregistrez cet élément **{table_label}**. "
@@ -1055,14 +1051,14 @@ def _open_manual_missing_parent_dialog(
 
 def _apply_occurrence_pending_preselect(
     *,
-    pending_preselect: Mapping[str, Any] | None,
-    scenarios: list[dict[str, Any]],
-    vulns: list[dict[str, Any]],
+    pending_preselect: dict | None,
+    scenarios: list,
+    vulns: list,
     scen_key: str,
     vuln_key: str,
     missing_state_key: str,
 ) -> None:
-    """Pré-sélectionne le parent nouvellement créé dans la modale et retire son message d'erreur associé."""
+    # Pré-sélectionne le parent nouvellement créé dans la modale et retire son message d'erreur associé.
     if not isinstance(pending_preselect, Mapping):
         return
 
@@ -1108,9 +1104,9 @@ def _apply_occurrence_pending_preselect(
 
 
 def _render_form_occurrence_attendue(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
     scenarios = fetch_dropdown_scenarios()
     vulns = fetch_dropdown_vulnerabilites()
@@ -1309,11 +1305,11 @@ def _render_form_occurrence_attendue(
 
 
 def _render_form_execution(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
-    """Formulaire d'exécution: Modèle et Statut hors st.form, champs de saisie dans st.form."""
+    # Formulaire d'exécution: Modèle et Statut hors st.form, champs de saisie dans st.form.
     modeles = fetch_dropdown_modeles()
     scenarios = fetch_dropdown_scenarios()
 
@@ -1330,7 +1326,7 @@ def _render_form_execution(
     t_cache_key = f"{key_prefix}_exec_tarif_cache"
 
     def _sync_model_tariffs() -> None:
-        """Met à jour les 3 tarifs dans st.session_state au changement de modèle."""
+        # Met à jour les 3 tarifs dans st.session_state au changement de modèle.
         sel_id = st.session_state.get(mod_select_key)
         m_info = mod_by_id.get(sel_id)
         if m_info is not None:
@@ -1501,11 +1497,11 @@ def _render_form_execution(
 
 
 def _render_form_detection(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
-    """Formulaire de détection avec recherche directe d'exécution et pré-remplissage depuis l'occurrence."""
+    # Formulaire de détection avec recherche directe d'exécution et pré-remplissage depuis l'occurrence.
     executions = fetch_dropdown_executions()
     if not executions:
         st.warning("Aucune exécution en base. Créez d'abord une exécution.")
@@ -1630,11 +1626,11 @@ def _render_form_detection(
 
 
 def _render_form_preuve(
-    prefill: Mapping[str, Any],
+    prefill: dict,
     key_prefix: str,
-    on_saved: Callable[[], None] | None,
+    on_saved: Callable | None,
 ) -> None:
-    """Formulaire de preuve: sélection d'exécution puis de détection hors st.form, champs dans st.form."""
+    # Formulaire de preuve: sélection d'exécution puis de détection hors st.form, champs dans st.form.
     executions = fetch_dropdown_executions()
     if not executions:
         st.warning("Aucune exécution en base. Créez d'abord une exécution et une détection.")
@@ -1772,11 +1768,11 @@ _FORM_RENDERERS: dict[str, Callable[[Mapping[str, Any], str, Callable[[], None] 
 def render_entity_form(
     table_name: str,
     *,
-    prefill: Mapping[str, Any] | None = None,
+    prefill: dict | None = None,
     key_prefix: str = "form",
-    on_saved: Callable[[], None] | None = None,
+    on_saved: Callable | None = None,
 ) -> None:
-    """Point d'entrée unique pour afficher le formulaire manuel de l'une des 9 tables."""
+    # Point d'entrée unique pour afficher le formulaire manuel de l'une des 9 tables.
     renderer = _FORM_RENDERERS.get(table_name)
     if renderer is None:
         st.error(f"Table inconnue : {table_name!r}.")

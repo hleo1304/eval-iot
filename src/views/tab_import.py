@@ -1,4 +1,4 @@
-"""Onglet 2: Ajout et import de données (formulaires manuels et imports CSV)."""
+# Onglet 2: Ajout et import de données (formulaires manuels et imports CSV).
 
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ _TABLE_META_BY_NAME: dict[str, dict[str, Any]] = {
 
 
 def _render_bundle_9_csv_mode() -> None:
-    """Import du lot complet des fichiers CSV en une seule opération."""
+    # Import du lot complet des fichiers CSV en une seule opération.
     render_section_title("Import du lot complet", icon="database")
 
     uploaded_files = st.file_uploader(
@@ -181,7 +181,7 @@ def _render_bundle_9_csv_mode() -> None:
 
 @st.fragment
 def _render_unit_mode() -> None:
-    """Sélection du mode (CSV ou formulaire manuel), choix de la table et panneau de saisie."""
+    # Sélection du mode (CSV ou formulaire manuel), choix de la table et panneau de saisie.
     if "unit_active_table" not in st.session_state:
         st.session_state["unit_active_table"] = "modele"
     if "unit_active_channel" not in st.session_state:
@@ -249,7 +249,7 @@ def _render_unit_mode() -> None:
 
 
 def render_tab_import() -> None:
-    """Affiche l'onglet 'Ajout de données' avec ses 2 modes globaux."""
+    # Affiche l'onglet 'Ajout de données' avec ses 2 modes globaux.
     render_section_title("Ajout et import de données", icon="database")
 
     if "import_top_mode" not in st.session_state:

@@ -1,4 +1,4 @@
-"""Importation transactionnelle multi-CSV en mémoire vers PostgreSQL 16."""
+# Importation transactionnelle multi-CSV en mémoire vers PostgreSQL 16.
 
 from __future__ import annotations
 
@@ -88,12 +88,13 @@ IMPORT_ORDER: tuple[str, ...] = (
 
 
 class CsvImportError(Exception):
-    """Erreur métier ou structurelle lors de l'ingestion des fichiers CSV."""
+    # Erreur métier ou structurelle lors de l'ingestion des fichiers CSV.
+    pass
 
 
 @dataclass
 class TableImportStats:
-    """Statistiques d'import pour une table donnée."""
+    # Statistiques d'import pour une table donnée.
 
     total_csv: int = 0
     inserted: int = 0
@@ -103,14 +104,14 @@ class TableImportStats:
 
 @dataclass
 class ImportReport:
-    """Bilan complet d'une transaction d'import multi-CSV."""
+    # Bilan complet d'une transaction d'import multi-CSV.
 
     stats: dict[str, TableImportStats] = field(
         default_factory=lambda: {name: TableImportStats() for name in IMPORT_ORDER}
     )
 
-    def to_rows(self) -> list[dict[str, Any]]:
-        """Retourne un format tabulaire prêt pour affichage Streamlit."""
+    def to_rows(self) -> list:
+        # Retourne un format tabulaire prêt pour affichage Streamlit.
         return [
             {
                 "Fichier CSV": name,
@@ -150,8 +151,8 @@ def _to_float_or_none(val: str | None, field_name: str, csv_name: str, row_idx: 
         raise CsvImportError(f"{csv_name} ligne {row_idx} : nombre invalide pour '{field_name}' ({val!r}).") from exc
 
 
-def parse_uploaded_csvs(files_by_name: Mapping[str, bytes | BinaryIO]) -> dict[str, list[dict[str, str]]]:
-    """Valide la présence et les en-têtes des 9 CSV puis les décode en mémoire (UTF-8)."""
+def parse_uploaded_csvs(files_by_name: dict) -> dict:
+    # Valide la présence et les en-têtes des 9 CSV puis les décode en mémoire (UTF-8).
     missing = [name for name in IMPORT_ORDER if name not in files_by_name]
     if missing:
         raise CsvImportError("Fichiers CSV manquants : " + ", ".join(missing))
@@ -187,7 +188,7 @@ def _require_code(mapping: dict[str, int], code: str | None, csv_name: str, row_
 
 
 def _norm_ts_key(val: Any) -> str:
-    """Normalise un horodatage Python ou chaîne CSV au format canonique 'YYYY-MM-DD HH:MM:SS'."""
+    # Normalise un horodatage Python ou chaîne CSV au format canonique 'YYYY-MM-DD HH:MM:SS'.
     if isinstance(val, datetime):
         return val.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     if val is None:
@@ -201,11 +202,11 @@ def _norm_ts_key(val: Any) -> str:
 
 
 def _executemany_fetchone(
-    cur: psycopg.Cursor[Any],
+    cur: psycopg.Cursor,
     query: str,
-    params_list: list[tuple[Any, ...]],
-) -> list[tuple[Any, ...] | None]:
-    """Exécute un lot RETURNING via pipeline Psycopg 3 (1 RTT) et retourne fetchone pour chaque entrée."""
+    params_list: list,
+) -> list:
+    # Exécute un lot RETURNING via pipeline Psycopg 3 (1 RTT) et retourne fetchone pour chaque entrée.
     if not params_list:
         return []
     cur.executemany(query, params_list, returning=True)
@@ -217,8 +218,8 @@ def _executemany_fetchone(
     return results
 
 
-def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportReport:
-    """Importe les 9 CSV dans PostgreSQL en lots pipelinés au sein d'une transaction atomique unique."""
+def import_csv_bundle(files_by_name: dict) -> ImportReport:
+    # Importe les 9 CSV dans PostgreSQL en lots pipelinés au sein d'une transaction atomique unique.
     parsed = parse_uploaded_csvs(files_by_name)
     report = ImportReport()
 
@@ -645,7 +646,7 @@ def import_csv_bundle(files_by_name: Mapping[str, bytes | BinaryIO]) -> ImportRe
 
 
 def translate_db_error(exc: psycopg.Error) -> str:
-    """Formate une erreur de base de données en message métier lisible pour l'évaluateur."""
+    # Formate une erreur de base de données en message métier lisible pour l'évaluateur.
     sqlstate = getattr(exc, "sqlstate", None)
     diag = getattr(exc, "diag", None)
     primary = diag.message_primary if diag and diag.message_primary else str(exc)

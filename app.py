@@ -1,4 +1,4 @@
-"""Application Streamlit Eval-IoT: Interface Évaluateur (PostgreSQL 16 pur)."""
+# Application Streamlit Eval-IoT: Interface Évaluateur (PostgreSQL 16 pur).
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ if st.session_state.get("active_page") not in NAV_PAGES:
 inject_aa_theme()
 
 def _on_sidebar_reconnect_db() -> None:
-    """Reconnecte le pool PostgreSQL, revérifie le schéma et purge tous les caches de données."""
+    # Reconnecte le pool PostgreSQL, revérifie le schéma et purge tous les caches de données.
     reset_db_connection_and_caches()
     st.session_state["_db_reconnected_toast"] = True
 
@@ -67,7 +67,7 @@ def _on_sidebar_reconnect_db() -> None:
 db_ok, db_msg, _ = check_db_health()
 reconnected_flag = bool(st.session_state.pop("_db_reconnected_toast", False))
 
-# En-tête éditorial épuré avec le même logo bouclier + cadenas que le favicon
+# En-tête principal avec le logo bouclier + cadenas
 hero_icon = get_app_logo_svg(size=28)
 st.markdown(
     f"""
