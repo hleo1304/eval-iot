@@ -669,7 +669,7 @@ Quatre points techniques ont demandé des ajustements au fil du développement. 
     \item L'application actuelle ne journalise ni les corrections faites dans \textit{Audit \& Correction} ni les suppressions. Une table \texttt{audit\_log} horodatée permettrait de conserver la trace de ces opérations.
     \item L'application fonctionne aujourd'hui en mode évaluateur unique sans authentification. L'ajout d'une gestion multi-utilisateurs avec rôles et droits (administrateur, évaluateur, consultation seule) permettrait de partager la plateforme au sein d'une équipe tout en encadrant les opérations d'écriture et de suppression.
 \end{itemize}
-
+\newpage
 \subsection{Conclusion générale}
 PostgreSQL~16 porte l'intégrité du schéma 3FN (contraintes, clés étrangères, trigger PL/pgSQL) et calcule dynamiquement les scores F1, taux de confirmation et coûts historiques via trois vues. La couche Python \texttt{psycopg} assure l'ingestion transactionnelle par lots, l'édition et la suppression CRUD avec contrôle d'impact avant écriture, ainsi que la mise en cache sélective sur pool de connexions. L'interface Streamlit regroupe ces fonctions sur cinq vues (analyse comparative, alimentation, suppression, tarifs et audit), avec un comportement identique en local sous Docker et en ligne sur Neon et Streamlit Community Cloud.
 
