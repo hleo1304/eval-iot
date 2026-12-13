@@ -1,4 +1,4 @@
-# Page 3: Modèles & Tarifs: catalogue lecture seule et mise à jour sécurisée.
+# Onglet 4: Modèles & Tarifs: catalogue lecture seule et mise à jour sécurisée.
 
 from __future__ import annotations
 
@@ -137,11 +137,7 @@ def prepare_model_update(
     form_values: dict,
     canonical_editors: list = (),
 ) -> tuple:
-    # Valide/normalise les valeurs saisies et calcule (expected_snapshot, diffs) pour update_single_entity_optimistic.
-    # Garantit:
-    # - L'ordre exact de TABLE_SPECS['modele'].mutable_cols pour expected_snapshot.
-    # - La normalisation Decimal à 4 décimales, entier >= 1, label sûr et éditeur canonique.
-    # - Zéro modification de la clé naturelle (nom_modele, version).
+    # Valide les valeurs saisies et prépare le diff pour update_single_entity_optimistic (sans toucher à nom_modele/version).
     spec = TABLE_SPECS["modele"]
 
     # 1. Validation et normalisation des nouvelles valeurs saisies

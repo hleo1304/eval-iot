@@ -1,11 +1,4 @@
-# Module UI d'import CSV unitaire: Pré-analyse, Diff 3 paniers (st.data_editor) & Modale @st.dialog parents manquants.
-# Couvre les exigences d'audit:
-# - Invalidation d'état par empreinte SHA-256 du contenu binaire (compute_bytes_sha256) et persistance en RAM.
-# - Création des parents manquants via modale @st.dialog réutilisant render_entity_form, avec clés basées sur un hash MD5 de (parent_table, parent_key) (jamais enumerate).
-# - Affichage du Diff Panier 3 via st.data_editor natif (zéro unsafe_allow_html=True sur données CSV).
-# - Bandeau st.warning explicite en cas de changement d'éditeur sur la table modele.
-# - Alerte et choix obligatoire Mode A (Remplacer) vs Mode B (Ajouter uniquement les nouvelles) sur detection et preuve lorsque le parent possède déjà N > 0 lignes en base.
-# - Interception de ConcurrencyConflictError avec recalcul automatique du diff.
+# Module UI d'import CSV unitaire (pré-analyse, diff et modale parents manquants).
 
 from __future__ import annotations
 

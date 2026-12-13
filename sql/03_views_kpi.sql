@@ -1,7 +1,4 @@
--- ============================================================================
--- Eval-IoT - Phase 1 : Vues SQL analytiques & KPI (RG-04, RG-05, RG-06, RG-08)
--- ============================================================================
-
+-- Les Vues SQL analytiques & KPI (RG-04, RG-05, RG-06, RG-08)
 -- 1. v_detection_details : Détections qualifiées (VP/FP) et statut de confirmation (RG-08)
 CREATE OR REPLACE VIEW v_detection_details AS
 SELECT
@@ -44,10 +41,7 @@ GROUP BY
     d.id_occurrence, oa.id_vuln, v.nom, oa.emplacement_libelle,
     d.emplacement_signale, d.severite_estimee, d.probleme_signale;
 
--- 2. v_kpi_execution : Métriques et coûts historiques par exécution
---    - Doublons sur une même occurrence ignorés via COUNT(DISTINCT id_occurrence)
---    - Exécutions non terminées ('en_cours', 'echouee') => scores NULL
---    - Coût dynamique préservé si les tokens sont renseignés (dont 'echouee')
+-- 2. v_kpi_execution : métriques et coûts historiques par exécution (doublons VP ignorés, scores NULL si non terminée)
 CREATE OR REPLACE VIEW v_kpi_execution AS
 WITH occ_stats AS (
     SELECT
@@ -155,11 +149,7 @@ SELECT
     END AS f1_score
 FROM exec_base eb;
 
--- 3. v_kpi_benchmark_modele : Micro-moyenne par benchmark et modèle
---    - Grille complète benchmark x modele afin de conserver les modèles à 0 exécution (ex. M8)
---    - Scores calculés exclusivement sur les exécutions au statut 'terminee'
---    - Expose séparément cout_total_usd ('terminee'), cout_echouees_usd ('echouee')
---      et cout_total_avec_echecs_usd pour le toggle budgétaire du Dashboard.
+-- 3. v_kpi_benchmark_modele : micro-moyenne par benchmark et modèle (CROSS JOIN pour garder les modèles à 0 essai)
 CREATE OR REPLACE VIEW v_kpi_benchmark_modele AS
 WITH agg AS (
     SELECT

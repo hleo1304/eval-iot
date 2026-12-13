@@ -1,13 +1,4 @@
 # Couche d'accès PostgreSQL transactionnelle, lectures natives et verrouillage optimiste.
-# Respecte strictement:
-# - Interdiction de modifier la clé naturelle d'une exécution + filtrage des occurrences par scénario.
-# - Modes transactionnels 'replace' et 'append_new' sur detection et preuve avec verrouillage du parent.
-# - Labels riches incluant #id_detection, VP/FP, emplacement et problème signalé.
-# - Lectures directes via psycopg (zéro passage par query_df qui convertirait Decimal en float).
-# - Utilisation systématique de IS NOT DISTINCT FROM sur les clés naturelles (benchmark.version NULL).
-# - Verrouillage optimiste SELECT... FOR UPDATE + comparaison du db_snapshot_tuple + UPDATE partiel.
-# - Construction SQL exclusivement via psycopg.sql.Identifier après validation par liste blanche.
-# - Ajout strictement additif (ON CONFLICT DO NOTHING) dans insert_single_entity vs synchronisation dédiée.
 
 from __future__ import annotations
 
@@ -782,8 +773,7 @@ def inspect_single_entity(
     table_name: str,
     values: dict,
 ) -> UnitRowPlan:
-    # Compare un enregistrement issu d'un formulaire manuel contre PostgreSQL (INSERT / identique / UPDATE).
-    # Utilise IS NOT DISTINCT FROM sur la clé naturelle et normalise les types.
+    # Compare un enregistrement de formulaire contre PostgreSQL (INSERT, identique ou UPDATE).
     spec = _get_table_spec(table_name)
     clean_values = _validate_and_normalize_entity_values(spec, values)
     natural_key = tuple(clean_values[col] for col in spec.natural_key_cols)

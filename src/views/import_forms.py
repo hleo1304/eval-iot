@@ -1,8 +1,4 @@
 # Formulaires manuels d'ajout et de mise à jour unitaire pour les 9 tables du schéma Eval-IoT.
-# Optimisé pour une réactivité instantanée:
-# - Les champs de saisie texte/numériques sont regroupés dans un `st.form` pour éviter tout rerun pendant la frappe.
-# - Seuls les sélecteurs parents à dépendance dynamique sont placés au-dessus du `st.form`.
-# - Les requêtes de listes déroulantes et d'autocomplétion sont mises en cache en mémoire (@st.cache_data) et invalidées après chaque écriture.
 
 from __future__ import annotations
 

@@ -48,12 +48,7 @@ def register_table_cache(tables: list) -> Callable:
 
 @functools.lru_cache(maxsize=1)
 def get_database_url() -> str:
-    # Retourne l'URL de connexion PostgreSQL selon l'environnement actif (mise en cache).
-    # Ordre de priorité:
-    # 1. ``st.secrets["DATABASE_URL"]`` (Streamlit Community Cloud + Neon SSL)
-    # 2. Variable d'environnement ``DATABASE_URL``
-    # 3. ``.streamlit/secrets.toml`` local (utile hors ``streamlit run``)
-    # 4. Fallback local Docker (``postgresql://postgres:postgres@localhost:5432/iot_db``)
+    # Retourne l'URL PostgreSQL active (st.secrets, env DATABASE_URL, secrets.toml ou Docker local).
     try:
         secret_url = st.secrets["DATABASE_URL"]
         if secret_url:
@@ -194,8 +189,7 @@ def _get_connection_pool(url: str) -> Any:
 
 @contextmanager
 def get_connection() -> Iterator:
-    # Emprunte une connexion chaude au pool et la restitue (avec ROLLBACK auto hors transaction) à la sortie.
-    # Effectue un essai de reconnexion unique en cas de réveil à froid (Neon Serverless).
+    # Emprunte une connexion au pool avec un essai de reconnexion en cas de réveil Neon.
     url = get_database_url()
     pool = _get_connection_pool(url)
     if ConnectionPool is not None and isinstance(pool, ConnectionPool):
@@ -390,10 +384,7 @@ def reset_db_connection_and_caches() -> None:
 
 
 def check_db_health(force_refresh: bool = False) -> tuple[bool, str, int]:
-    # Vérifie l'accessibilité de PostgreSQL et le déploiement du schéma Eval-IoT en 1 requête SQL.
-    # - Met en cache le résultat positif (db_ok=True) pendant 5 minutes en session Streamlit (0 ms par clic).
-    # - Un rechargement F5 ou un clic sur le badge de connexion dans la sidebar force une revérification immédiate.
-    # - Un résultat négatif (db_ok=False) n'est jamais mis en cache.
+    # Vérifie la connexion PostgreSQL et le schéma en 1 requête (cache 5 min si OK, jamais si KO).
     in_session = _has_script_run_ctx()
     if in_session and not force_refresh:
         cached = st.session_state.get(_DB_HEALTH_CACHE_KEY)

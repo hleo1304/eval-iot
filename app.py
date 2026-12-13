@@ -1,4 +1,4 @@
-# Application Streamlit Eval-IoT: Interface Évaluateur (PostgreSQL 16 pur).
+# Application Streamlit Eval-IoT: Interface Évaluateur
 
 from __future__ import annotations
 

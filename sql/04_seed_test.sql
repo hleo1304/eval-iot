@@ -1,9 +1,6 @@
--- ============================================================================
--- Eval-IoT - Phase 1 : Jeu de données synthétique de test (hors CSV client)
--- ============================================================================
--- Valide : 3FN (VULNERABILITE vs OCCURRENCE_ATTENDUE), scénario de contrôle
--- (Rappel = NULL), doublon de VP ignoré, Faux Positif, exécution échouée,
--- confirmation RG-08 et blocage du « piège en diamant » par le trigger PL/pgSQL.
+-- Jeu de données de test à l'initialisation docker
+
+-- Jeu de test synthétique pour valider les vues KPI, les cas limites et le trigger anti-diamant.
 
 BEGIN;
 

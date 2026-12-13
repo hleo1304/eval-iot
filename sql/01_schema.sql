@@ -1,7 +1,5 @@
--- ============================================================================
--- Eval-IoT - Phase 1 : Schéma relationnel PostgreSQL 16 (9 tables en 3FN)
+-- Création des tables SQL
 -- Exécution automatique par Docker (/docker-entrypoint-initdb.d) et sur Neon.
--- ============================================================================
 
 -- 1. MODELE : LLM évalués (tarifs courants en USD par million de tokens)
 CREATE TABLE IF NOT EXISTS modele (
@@ -14,7 +12,7 @@ CREATE TABLE IF NOT EXISTS modele (
     tarif_input_hors_cache_million NUMERIC(10,4) NOT NULL CHECK (tarif_input_hors_cache_million >= 0),
     tarif_output_million           NUMERIC(10,4) NOT NULL CHECK (tarif_output_million >= 0),
     tarif_lecture_cache_million    NUMERIC(10,4) NOT NULL CHECK (tarif_lecture_cache_million >= 0),
-    CONSTRAINT uq_modele_nom_version UNIQUE (nom_modele, version) --unicité des entrée 
+    CONSTRAINT uq_modele_nom_version UNIQUE (nom_modele, version) -- unicité des entrées
 );
 
 -- 2. BENCHMARK : Suites de tests (version optionnelle ; PostgreSQL 15+ NULLS NOT DISTINCT)
@@ -58,7 +56,7 @@ CREATE TABLE IF NOT EXISTS occurrence_attendue (
     id_occurrence       SERIAL PRIMARY KEY,
     emplacement_libelle VARCHAR(255) NOT NULL,
     id_scenario         INTEGER      NOT NULL REFERENCES scenario(id_scenario)   ON DELETE CASCADE, --supprime si parent effacé
-    id_vuln             INTEGER      NOT NULL REFERENCES vulnerabilite(id_vuln)  ON DELETE RESTRICT, --block la suppression de la donnée parente 
+    id_vuln             INTEGER      NOT NULL REFERENCES vulnerabilite(id_vuln)  ON DELETE RESTRICT, -- bloque la suppression de la donnée parente
     CONSTRAINT uq_occurrence_scenario_vuln_emp UNIQUE (id_scenario, id_vuln, emplacement_libelle)
 );
 
@@ -86,7 +84,7 @@ CREATE TABLE IF NOT EXISTS execution (
             AND tokens_output IS NOT NULL
             AND tokens_lecture_cache IS NOT NULL
         )
-    )--terminé doit avoir un cout total etc 
+    ) -- si terminee : date de fin et 3 compteurs de tokens obligatoires
 );
 
 -- 8. DETECTION : Alerte levée par le modèle (id_occurrence NULL => Faux Positif)
@@ -96,7 +94,7 @@ CREATE TABLE IF NOT EXISTS detection (
     severite_estimee    VARCHAR(20)  NOT NULL CHECK (severite_estimee IN ('faible', 'moyenne', 'haute', 'critique')),
     probleme_signale    VARCHAR(255) NOT NULL,
     id_execution        INTEGER      NOT NULL REFERENCES execution(id_execution)            ON DELETE CASCADE,
-    id_occurrence       INTEGER      REFERENCES occurrence_attendue(id_occurrence)          ON DELETE SET NULL --si la ref est supprimé le champs devient nulle 
+    id_occurrence       INTEGER      REFERENCES occurrence_attendue(id_occurrence)          ON DELETE SET NULL -- si la ref est supprimée, le champ devient NULL
 );
 
 -- 9. PREUVE : Traces d'outils cyber justifiant une détection
@@ -110,12 +108,9 @@ CREATE TABLE IF NOT EXISTS preuve (
                       CHECK (statut_validation IN ('acceptee', 'rejetee', 'non_verifiee')),
     id_detection      INTEGER      NOT NULL REFERENCES detection(id_detection) ON DELETE CASCADE
 );
-
--- ============================================================================
 -- Index sur les clés étrangères et colonnes de filtrage fréquentes
 -- Note : idx_occurrence_attendue_scenario et idx_execution_modele_scenario ont été
 -- retirés car déjà couverts en préfixe par les contraintes UNIQUE correspondantes.
--- ============================================================================
 CREATE INDEX IF NOT EXISTS idx_benchmark_scenario_scenario    ON benchmark_scenario(id_scenario);
 CREATE INDEX IF NOT EXISTS idx_occurrence_attendue_vuln       ON occurrence_attendue(id_vuln);
 CREATE INDEX IF NOT EXISTS idx_execution_scenario             ON execution(id_scenario);

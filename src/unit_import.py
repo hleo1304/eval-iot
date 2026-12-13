@@ -1,6 +1,4 @@
-# Socle de normalisation canonique, registre déclaratif TableSpec et templates CSV unitaires.
-# Ce module est en pur Python (zéro dépendance à Streamlit ou à une connexion DB active)
-# afin de garantir une testabilité unitaire à 100 % en mémoire.
+# Normalisation, registre TableSpec et pré-analyse des imports CSV unitaires.
 
 from __future__ import annotations
 
@@ -833,9 +831,7 @@ def normalize_column_value(col_name: str, val: Any) -> Any:
 
 @lru_cache(maxsize=1)
 def _load_legacy_code_catalog() -> dict:
-    # Charge les tables de correspondance code_* -> clés naturelles depuis donnees-csv/ et donnees_csv_test/.
-    # Permet d'utiliser directement les fichiers individuels des dossiers de test (ex: executions.csv,
-    # benchmark_scenario.csv, occurrences_attendues.csv, detections.csv, preuves.csv) dans l'import CSV unitaire.
+    # Charge la correspondance code_* -> clés naturelles depuis les dossiers CSV de test.
     catalog: dict[str, dict[str, Any]] = {
         "modele": {},
         "benchmark": {},
@@ -1068,8 +1064,7 @@ def parse_unit_csv_bytes(
     table_name: str,
     raw_bytes: bytes,
 ) -> list:
-    # Décode et valide structurellement un fichier CSV unitaire en mémoire.
-    # Retourne une liste de tuples ``(numero_ligne_csv, dict_colonnes)`` (numérotation dès la ligne 2).
+    # Décode et valide un fichier CSV unitaire en mémoire (lignes numérotées dès la ligne 2).
     if table_name not in CSV_TEMPLATE_COLUMNS:
         raise UnitImportError(f"Table cible inconnue : {table_name!r}.")
     if not isinstance(raw_bytes, (bytes, bytearray, memoryview)):
@@ -1265,11 +1260,7 @@ def preanalyze_unit_rows(
     raw_rows: list,
     db_snapshots: dict,
 ) -> PreAnalysisPlan:
-    # Analyse en mémoire un lot de lignes CSV unitaires contre un snapshot PostgreSQL (4 passes).
-    # - Passe 1: Validation des types, CHECK, anti-formule et règles métier.
-    # - Passe 2: Détection des doublons internes au fichier CSV.
-    # - Passe 3: Résolution groupée et dédupliquée des parents manquants.
-    # - Passe 4: Calcul du Diff 3 paniers (INSERT / Ignoré identique / UPDATE à confirmer) avec RG-05 et alerte éditeur.
+    # Pré-analyse un lot CSV contre un snapshot PostgreSQL (validation, doublons, parents manquants, diff).
     resolved_spec = TABLE_SPECS[spec] if isinstance(spec, str) else spec
     plan = PreAnalysisPlan(table_name=resolved_spec.table_name, total_rows=len(raw_rows))
 
