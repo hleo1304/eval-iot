@@ -667,7 +667,6 @@ Quatre points techniques ont demandé des ajustements au fil du développement. 
 \begin{itemize}
     \item Un import hiérarchique au format YAML pourrait compléter les deux modes CSV via \texttt{yaml.safe\_load} (en conservant les numéros de version \texttt{1.20} et les dates sous forme de chaînes de caractères) : ce format décrit naturellement des données imbriquées (exécution, détections, preuves) sans la redondance des fichiers plats CSV, et s'aligne sur l'écosystème YAML déjà utilisé par le client dans son projet LANCE.
     \item L'application actuelle ne journalise ni les corrections faites dans \textit{Audit \& Correction} ni les suppressions. Une table \texttt{audit\_log} horodatée permettrait de conserver la trace de ces opérations.
-    \item Le lien vers \texttt{occurrence\_attendue} reste déclaratif ou manuel ; un pré-appariement lexical entre \texttt{probleme\_signale} et \texttt{vulnerabilite} réduirait le temps d'audit.
     \item L'application fonctionne aujourd'hui en mode évaluateur unique sans authentification. L'ajout d'une gestion multi-utilisateurs avec rôles et droits (administrateur, évaluateur, consultation seule) permettrait de partager la plateforme au sein d'une équipe tout en encadrant les opérations d'écriture et de suppression.
 \end{itemize}
 
