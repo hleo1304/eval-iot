@@ -420,7 +420,7 @@ CREATE INDEX IF NOT EXISTS idx_detection_exec_occ      ON detection(id_execution
 CREATE INDEX IF NOT EXISTS idx_execution_debut_id_desc ON execution(date_heure_debut DESC, id_execution DESC);
 \end{lstlisting}
 
-\subsection{Intégrité inter-scénarios et contrôle de concurrence (\texttt{sql/02\_triggers.sql}, \texttt{src/crud.py})}
+\subsection[Intégrité inter-scénarios et contrôle de concurrence]{Intégrité inter-scénarios et contrôle de concurrence (\texttt{sql/02\_triggers.sql}, \texttt{src/crud.py})}
 Le trigger \texttt{trg\_check\_detection\_scenario} vérifie avant toute insertion ou mise à jour sur \texttt{detection} (quand \texttt{NEW.id\_occurrence IS NOT NULL}) que l'exécution et l'occurrence attendue visent le même scénario ; sinon, PostgreSQL lève \texttt{SQLSTATE 23514}.
 
 \begin{lstlisting}[language=SQL, caption={Trigger PL/pgSQL \texttt{fn\_check\_detection\_scenario()} bloquant les associations inter-scénarios}]
