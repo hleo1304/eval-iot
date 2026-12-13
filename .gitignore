@@ -10,6 +10,8 @@ GUIDE_GROUPE.txt
 donnees_csv_audit_test/
 tests/
 Presentation/
+figures/
+Rapport Latex.tex
 
 # Environnements virtuels Python
 .venv/
