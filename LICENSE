@@ -23,6 +23,17 @@ Sans autorisation ecrite prealable, vous etes uniquement autorise a :
 - Executer l'application localement dans le strict cadre d'une evaluation
   personnelle et non commerciale, sans redistribution ni mise en production.
 
+1.1 EXCEPTION ACADEMIQUE ET RECHERCHE (UMONS / PROJET LANCE)
+------------------------------------------------------------
+Par derogation aux restrictions ci-dessous, les auteurs accordent gratuitement
+et a titre non exclusif a Tanguy Vansnick ainsi qu'a l'Universite de Mons
+(UMONS - Faculte Polytechnique) le droit d'utiliser, deployer, adapter et
+presenter la plateforme Eval-IoT ainsi que les figures et tableaux generes dans
+un cadre strictement academique et de recherche (y compris travaux de doctorat,
+campagnes d'evaluation du projet LANCE et publications scientifiques), sous
+reserve de mentionner les auteurs (Leo Halepidis, Maxence Lion, Jonas Wallez)
+et a l'exclusion de toute exploitation ou redistribution commerciale.
+
 2. USAGES INTERDITS SANS AUTORISATION ECRITE PREALABLE
 ------------------------------------------------------
 Sauf accord ecrit prealable et explicite de l'ensemble des auteurs, il est
@@ -62,6 +73,11 @@ ENGLISH SUMMARY
 This repository is source-visible only and is NOT open source. Copyright (c)
 2026 Leo Halepidis, Maxence Lion, Jonas Wallez. All Rights Reserved.
 Viewing and local evaluation for academic review or recruitment assessment are
-permitted. Copying, modifying, redistributing, commercial use, academic reuse,
-or creating derivative works without prior written permission from the authors is
-strictly prohibited. Provided "AS IS" without warranty of any kind.
+permitted. Academic and research exception: Tanguy Vansnick and the University
+of Mons (UMONS - Faculty of Engineering) are granted a free, non-exclusive right
+to use, deploy, adapt, and present Eval-IoT and its generated figures/tables for
+non-commercial academic and research purposes (including doctoral thesis work,
+LANCE evaluations, and scientific publications) with attribution to the authors.
+For all other parties, copying, modifying, redistributing, commercial use,
+academic reuse, or creating derivative works without prior written permission
+from the authors is strictly prohibited. Provided "AS IS" without warranty.

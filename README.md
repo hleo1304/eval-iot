@@ -234,5 +234,6 @@ Projet réalisé dans le cadre du cours **Modélisation des données, Big Data e
 Copyright (c) 2026 Léo Halepidis, Maxence Lion, Jonas Wallez - Tous droits réservés.
 
 - **Consultation autorisée :** ce dépôt est public uniquement à des fins d'évaluation académique, de démonstration et de portfolio technique.
-- **Reproduction interdite sans accord :** ce projet n'est **pas** open source. Toute copie, redistribution, modification ou réutilisation (académique ou commerciale) sans autorisation écrite préalable des auteurs est interdite (voir [`LICENSE`](LICENSE)).
+- **Exception académique et recherche (UMONS / LANCE) :** Tanguy Vansnick et l'UMONS (Faculté Polytechnique) disposent d'un droit gratuit et non exclusif d'utilisation, de déploiement, d'adaptation et de présentation de la plateforme et des figures générées dans un cadre académique et de recherche (travaux de doctorat, campagnes LANCE, publications scientifiques), avec mention des auteurs et hors usage commercial.
+- **Reproduction interdite sans accord :** pour tout autre tiers, ce projet n'est **pas** open source. Toute copie, redistribution, modification ou réutilisation (académique ou commerciale) sans autorisation écrite préalable des auteurs est interdite (voir [`LICENSE`](LICENSE)).
 - **Marques et données tierces :** les logos et noms d'éditeurs LLM affichés appartiennent à leurs propriétaires respectifs ; aucune donnée confidentielle client n'est publiée dans ce dépôt.
