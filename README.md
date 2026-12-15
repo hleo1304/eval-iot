@@ -17,6 +17,9 @@
   <a href="Rapport%20Eval-IoT%20Halepidis_Lion_Wallez.pdf">
     <img src="https://img.shields.io/badge/Rapport_Technique-PDF-1E293B?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Rapport PDF" />
   </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/Licence-Tous_droits_reserves-475569?style=for-the-badge" alt="Tous droits réservés" />
+  </a>
 </p>
 
 </div>
@@ -183,6 +186,7 @@ Par confidentialité, **aucun fichier CSV client n'est versionné** dans ce dép
 
 ```text
 ├── app.py                                      # Point d'entrée Streamlit (navigation et sidebar)
+├── LICENSE                                     # Licence propriétaire (Tous droits réservés)
 ├── Dockerfile                                  # Image Python 3.12 + Chromium (exports PNG Kaleido)
 ├── docker-compose.yml                          # Orchestration PostgreSQL 16 + Streamlit
 ├── requirements.txt                            # Dépendances Python (Streamlit, Pandas, psycopg v3, Plotly, Kaleido)
@@ -222,3 +226,13 @@ Projet réalisé dans le cadre du cours **Modélisation des données, Big Data e
 - **Équipe :** Léo Halepidis, Maxence Lion, Jonas Wallez
 - **Encadrement :** Sidi Mahmoudi
 - **Client :** Tanguy Vansnick
+
+---
+
+## 10. Licence & Propriété intellectuelle
+
+Copyright (c) 2026 Léo Halepidis, Maxence Lion, Jonas Wallez - Tous droits réservés.
+
+- **Consultation autorisée :** ce dépôt est public uniquement à des fins d'évaluation académique, de démonstration et de portfolio technique.
+- **Reproduction interdite sans accord :** ce projet n'est **pas** open source. Toute copie, redistribution, modification ou réutilisation (académique ou commerciale) sans autorisation écrite préalable des auteurs est interdite (voir [`LICENSE`](LICENSE)).
+- **Marques et données tierces :** les logos et noms d'éditeurs LLM affichés appartiennent à leurs propriétaires respectifs ; aucune donnée confidentielle client n'est publiée dans ce dépôt.

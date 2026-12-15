@@ -1,0 +1,67 @@
+Copyright (c) 2026 Leo Halepidis, Maxence Lion, Jonas Wallez
+Tous droits reserves / All Rights Reserved
+
+================================================================================
+AVIS JURIDIQUE / LEGAL NOTICE (SOURCE-VISIBLE, NON OPEN SOURCE)
+================================================================================
+
+Ce depot (Eval-IoT) est rendu public uniquement a titre de vitrine technique
+(consultation, evaluation academique et portfolio). Il NE s'agit PAS d'un
+projet open source et aucune licence libre (MIT, Apache, GPL, etc.) n'est
+accordee.
+
+Le code source, les scripts SQL, l'architecture, la documentation, les visuels
+et le rapport technique associes sont proteges par le droit d'auteur (notamment
+le Code de droit economique belge, Livre XI, et la Convention de Berne).
+
+1. USAGES AUTORISES (CONSULTATION UNIQUEMENT)
+---------------------------------------------
+Sans autorisation ecrite prealable, vous etes uniquement autorise a :
+- Consulter le code source, les schemas SQL, la documentation et le rapport
+  technique sur GitHub a des fins d'evaluation academique (UMONS - Faculte
+  Polytechnique) ou de revue technique dans un cadre de recrutement.
+- Executer l'application localement dans le strict cadre d'une evaluation
+  personnelle et non commerciale, sans redistribution ni mise en production.
+
+2. USAGES INTERDITS SANS AUTORISATION ECRITE PREALABLE
+------------------------------------------------------
+Sauf accord ecrit prealable et explicite de l'ensemble des auteurs, il est
+strictement interdit de :
+- Copier, reproduire, modifier, adapter, traduire ou creer des oeuvres derivees
+  a partir de tout ou partie de ce depot (code Python, SQL, interface,
+  visuels ou documentation).
+- Redistribuer, publier, heberger publiquement, sous-licencier, vendre, louer
+  ou exploiter commercialement tout ou partie du projet.
+- Reutiliser tout ou partie de ce travail dans un autre projet academique,
+  personnel, associatif ou commercial (y compris a des fins de plagiat).
+- Effectuer du scraping ou une reutilisation automatisee du depot visant a
+  republier ou commercialiser des produits derives.
+
+3. MARQUES TIERCES & CONTEXTE ACADEMIQUE
+----------------------------------------
+- Les noms et logos vectoriels d'editeurs de modeles IA affiches dans
+  l'interface (OpenAI, Anthropic, Google, Meta, Alibaba, Mistral, DeepSeek,
+  xAI, Cohere) demeurent la propriete exclusive de leurs detenteurs respectifs
+  et sont utilises uniquement a des fins d'identification descriptive.
+- Les references a l'UMONS (Faculte Polytechnique de Mons) et au benchmark
+  LANCE sont purement contextuelles et n'emportent aucune cession de droits
+  sur des marques ou travaux tiers.
+
+4. EXCLUSION DE GARANTIE & CONTACT
+----------------------------------
+Ce logiciel est fourni "tel quel" ("AS IS"), sans garantie d'aucune sorte,
+expresse ou implicite, y compris mais sans s'y limiter quant a son adaptation
+a un usage particulier ou a l'absence de defauts.
+
+Toute demande d'autorisation ou question juridique doit etre adressee aux
+auteurs via le depot GitHub : https://github.com/hleo1304/eval-iot
+
+--------------------------------------------------------------------------------
+ENGLISH SUMMARY
+--------------------------------------------------------------------------------
+This repository is source-visible only and is NOT open source. Copyright (c)
+2026 Leo Halepidis, Maxence Lion, Jonas Wallez. All Rights Reserved.
+Viewing and local evaluation for academic review or recruitment assessment are
+permitted. Copying, modifying, redistributing, commercial use, academic reuse,
+or creating derivative works without prior written permission from the authors is
+strictly prohibited. Provided "AS IS" without warranty of any kind.
